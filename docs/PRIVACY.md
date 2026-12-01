@@ -2,7 +2,7 @@
 
 ## Notebooks on your device
 
-DrawBook stores notebooks, drawings, typed text, and imported PDF pages in the app’s private storage on your device. The app excludes its notebook directory from automatic device backups. Writing, drawing, and PDF annotation work offline without a DrawBook account. DrawBook uses no analytics, advertising, or tracking.
+DrawBook stores notebooks, drawings, typed text, images you add, and imported PDF pages in the app’s private storage on your device. The app excludes its notebook directory from automatic device backups. Writing, drawing, and PDF annotation work offline without a DrawBook account. DrawBook uses no analytics, advertising, or tracking.
 
 If you export or share a notebook, PDF, or image, you choose where the copy goes. That destination can retain its own copy. Temporary export files remain in the app’s temporary storage until system cleanup.
 
@@ -12,7 +12,7 @@ DrawBook operates no backend and the developer receives and retains no notebook 
 
 The app sends AI requests directly over HTTPS to the selected provider, using your API key to authenticate. The provider processes those requests to answer your prompt and suggest edits to the current page. OpenRouter may route the request to a separate model provider.
 
-A request can include your prompt, recent conversation, current-page information, editable objects such as typed text and shapes, and the results of AI page tools. When the model reads the page with its page tools, the request also includes text recognized from your handwriting on your device and simplified stroke coordinates. When **Send Page as Image to AI** is on, the model can request a rendered image of the current page, including your handwriting and sketches and any imported PDF background.
+A request can include your prompt, recent conversation, current-page information, editable objects such as typed text and shapes, the position and size of images, and the results of AI page tools. When the model reads the page with its page tools, the request also includes text recognized from your handwriting on your device and simplified stroke coordinates. When **Send Page as Image to AI** is on, the model can request a rendered image of the current page as you see it, with everything on it, including handwriting, drawings, text, photos, and imported PDFs.
 
 The selected provider and any downstream model provider handle the data under their own terms, privacy policies, and applicable account settings. They may retain content or request metadata. See the provider documentation for retention periods, privacy controls, and deletion options.
 
