@@ -59,7 +59,7 @@ enum PageRenderer {
                                in: output.cgContext)
                 ShapeRenderer.drawImages(shapes[page.id] ?? [], in: output.cgContext, directory: imageDirectory)
                 let ink = drawings[page.id] ?? PKDrawing()
-                ink.image(from: pageBounds, scale: 2).draw(in: pageBounds)
+                inkImage(ink, scale: 2).draw(in: pageBounds)
                 ShapeRenderer.draw(shapes[page.id] ?? [], in: output.cgContext)
             }
         }
@@ -117,6 +117,16 @@ enum PageRenderer {
         }
     }
 
+    /// PencilKit renders ink for the current traits, which follow the iPad's dark mode outside
+    /// view drawing and would turn black ink white. Pages are white paper in every theme.
+    private static func inkImage(_ drawing: PKDrawing, scale: CGFloat) -> UIImage {
+        var image = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            image = drawing.image(from: pageBounds, scale: scale)
+        }
+        return image
+    }
+
     private static func image(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape],
                               imageDirectory: URL?, scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
@@ -125,7 +135,7 @@ enum PageRenderer {
         return UIGraphicsImageRenderer(size: pageSize, format: format).image { output in
             drawBackground(paper: paper, backgroundURL: backgroundURL, in: output.cgContext)
             ShapeRenderer.drawImages(shapes, in: output.cgContext, directory: imageDirectory)
-            drawing.image(from: pageBounds, scale: max(scale, 1)).draw(in: pageBounds)
+            inkImage(drawing, scale: max(scale, 1)).draw(in: pageBounds)
             ShapeRenderer.draw(shapes, in: output.cgContext)
         }
     }
@@ -140,7 +150,7 @@ enum PageRenderer {
         let rendered = UIGraphicsImageRenderer(size: pageSize, format: format).image { output in
             drawBackground(paper: paper, backgroundURL: backgroundURL, in: output.cgContext)
             ShapeRenderer.drawImages(shapes, in: output.cgContext, directory: imageDirectory)
-            drawing.image(from: pageBounds, scale: max(scale, 1)).draw(in: pageBounds)
+            inkImage(drawing, scale: max(scale, 1)).draw(in: pageBounds)
             ShapeRenderer.draw(shapes, in: output.cgContext)
             if grid { drawCoordinateGrid(in: output.cgContext) }
         }
