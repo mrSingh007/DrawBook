@@ -493,7 +493,7 @@ private struct AIConfigurationPage: View {
                 Text("Currently active with \(settings.provider.title).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if settings.needsRenewedConsent {
+            } else if settings.needsRenewedConsent && provider == settings.provider {
                 Label("Confirm Drawing AI again", systemImage: "exclamationmark.circle")
                 Text("DrawBook can now also share images you added. Review what is shared and tap Activate.")
                     .font(.caption)
