@@ -414,11 +414,21 @@ final class AIClientTests: XCTestCase {
         let scope: [String: Any] = ["model": provider.defaultModel, "imageInput": false]
         defaults.set(provider.rawValue, forKey: "drawingAIProvider")
         defaults.set(scope, forKey: provider.rawValue + "SharingConsentV1")
-        XCTAssertNil(AISettings(defaults: defaults).sharingConsent)
+        let updated = AISettings(defaults: defaults)
+        XCTAssertNil(updated.sharingConsent)
+        XCTAssertTrue(updated.needsRenewedConsent, "The library must explain why Drawing AI is off after the update")
+
+        // Withdrawing permission also clears the earlier consent, so the reminder goes away.
+        updated.deactivate()
+        XCTAssertFalse(updated.needsRenewedConsent)
+        XCTAssertNil(defaults.object(forKey: provider.rawValue + "SharingConsentV1"))
+        XCTAssertFalse(AISettings(defaults: defaults).needsRenewedConsent)
 
         defaults.set(scope, forKey: provider.rawValue + "SharingConsentV2")
-        XCTAssertEqual(AISettings(defaults: defaults).sharingConsent,
+        let renewed = AISettings(defaults: defaults)
+        XCTAssertEqual(renewed.sharingConsent,
                        AISharingScope(provider: provider, model: provider.defaultModel, imageInput: false))
+        XCTAssertFalse(renewed.needsRenewedConsent)
     }
 
     private static func body(_ request: URLRequest) throws -> [String: Any] {

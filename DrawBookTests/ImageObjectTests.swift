@@ -52,6 +52,31 @@ final class ImageObjectTests: XCTestCase {
         XCTAssertNotNil(UIImage(contentsOfFile: restoredFile.path))
     }
 
+    func testPictureWithTransparencyIsStoredAsPNGAndRestored() throws {
+        let root = testRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = NotebookStore(rootURL: root)
+        let id = try XCTUnwrap(store.createNotebook(title: "Cut-outs", cover: .sage, paper: .blank))
+        let pageID = try XCTUnwrap(store.notebook(id: id)?.pages.first?.id)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let transparent = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40), format: format).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 10, y: 10, width: 20, height: 20))
+        }
+        let imported = try store.importImage(transparent, notebookID: id)
+        XCTAssertTrue(imported.filename.hasSuffix(".png"))
+        let image = NoteShape(kind: .image, frame: CGRect(x: 10, y: 10, width: 40, height: 40), imageFile: imported.filename)
+        try store.saveShapes([image], notebookID: id, pageID: pageID)
+
+        let backup = try store.exportBackup(notebookID: id)
+        defer { try? FileManager.default.removeItem(at: backup) }
+        let restored = try XCTUnwrap(store.importBackup(from: backup), "Backups with PNG pictures must restore")
+        let file = try XCTUnwrap(store.imageDirectory(notebookID: restored)).appendingPathComponent(imported.filename)
+        XCTAssertNotNil(UIImage(contentsOfFile: file.path))
+    }
+
     func testBackupWithOversizedImageIsRejected() throws {
         let root = testRoot()
         defer { try? FileManager.default.removeItem(at: root) }

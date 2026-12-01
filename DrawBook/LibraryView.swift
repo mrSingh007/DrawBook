@@ -200,6 +200,7 @@ struct LibraryView: View {
 
     private var aiSettingsSummary: String {
         if !aiSettings.isConfigured { return "Choose an AI provider" }
+        if aiSettings.needsRenewedConsent { return "Confirm Drawing AI again" }
         if !aiSettings.canUseChat { return "Drawing AI is off" }
         return "\(aiSettings.provider.title) · \(aiSettings.model)"
     }
@@ -490,6 +491,11 @@ private struct AIConfigurationPage: View {
             } else if settings.canUseChat {
                 Label("Changes ready to review", systemImage: "slider.horizontal.3")
                 Text("Currently active with \(settings.provider.title).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if settings.needsRenewedConsent {
+                Label("Confirm Drawing AI again", systemImage: "exclamationmark.circle")
+                Text("DrawBook can now also share images you added. Review what is shared and tap Activate.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {

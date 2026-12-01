@@ -68,6 +68,9 @@ enum AIProvider: String, CaseIterable, Identifiable {
     /// V2: page images include photos, and page state includes image positions.
     fileprivate var sharingConsentPreference: String { rawValue + "SharingConsentV2" }
 
+    /// Consent given before version 2. It no longer enables the chat, but tells the library to explain why.
+    fileprivate var previousSharingConsentPreference: String { rawValue + "SharingConsentV1" }
+
     fileprivate var keychainAccount: String {
         switch self {
         case .openRouter: return "openrouter-api-key"
@@ -99,6 +102,8 @@ final class AISettings: ObservableObject {
     /// Whether the agent may render the current page as an image (needs a vision model).
     @Published private(set) var imageInput: Bool
     @Published private(set) var sharingConsent: AISharingScope?
+    /// The provider had permission under an earlier version and needs it confirmed again.
+    @Published private(set) var needsRenewedConsent = false
 
     private let defaults: UserDefaults
     private static let providerPreference = "drawingAIProvider"
@@ -115,6 +120,7 @@ final class AISettings: ObservableObject {
         imageInput = scope.imageInput
         apiKey = Self.loadKey(for: provider)
         sharingConsent = Self.savedConsent(for: scope, in: defaults)
+        needsRenewedConsent = sharingConsent == nil && defaults.object(forKey: provider.previousSharingConsentPreference) != nil
     }
 
     func configuration(for provider: AIProvider) -> (apiKey: String, scope: AISharingScope) {
@@ -125,16 +131,23 @@ final class AISettings: ObservableObject {
 
     func deactivate() {
         defaults.removeObject(forKey: provider.sharingConsentPreference)
+        clearPreviousConsent(for: provider)
         sharingConsent = nil
     }
 
     func removeAPIKey(for provider: AIProvider) throws {
         try Self.saveKey("", for: provider)
         defaults.removeObject(forKey: provider.sharingConsentPreference)
+        clearPreviousConsent(for: provider)
         if self.provider == provider {
             sharingConsent = nil
             apiKey = ""
         }
+    }
+
+    private func clearPreviousConsent(for provider: AIProvider) {
+        defaults.removeObject(forKey: provider.previousSharingConsentPreference)
+        if provider == self.provider { needsRenewedConsent = false }
     }
 
     static func validateActivation(apiKey: String, scope: AISharingScope) throws -> String {
@@ -154,12 +167,14 @@ final class AISettings: ObservableObject {
         defaults.set(scope.model, forKey: provider.modelPreference)
         defaults.set(scope.imageInput, forKey: provider.imageInputPreference)
         defaults.set(["model": scope.model, "imageInput": scope.imageInput], forKey: provider.sharingConsentPreference)
+        clearPreviousConsent(for: provider)
         defaults.set(provider.rawValue, forKey: Self.providerPreference)
         self.apiKey = key
         self.imageInput = scope.imageInput
         self.model = scope.model
         self.provider = provider
         self.sharingConsent = scope
+        self.needsRenewedConsent = false
     }
 
     private static func savedScope(for provider: AIProvider, in defaults: UserDefaults) -> AISharingScope {

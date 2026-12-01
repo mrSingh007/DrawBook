@@ -25,7 +25,7 @@ The selected provider and any downstream model provider handle the data under th
 
 - Delete a page or notebook in DrawBook to remove its local copy. Deleting the app removes its local notebooks. Manage copies you exported separately.
 - DrawBook keeps chat history in memory. Choose **New thread** to clear it. AI edits saved to the page remain part of the notebook.
-- Version 1.1 asks for permission once more, because a request can now also include information about images you added. Drawing AI sends nothing until you confirm again.
+- Version 1.1 asks for permission once more, because a request can now also include information about images you added. Drawing AI sends nothing until you confirm again, and the library shows **Confirm Drawing AI again** until then.
 - To withdraw permission and stop future requests, tap **Deactivate** for the active configuration in **AI configuration**. DrawBook keeps the saved API key. You can also turn off page images and activate the configuration for chat without images.
 - DrawBook stores provider API keys in the device’s Keychain. To delete a key, select its provider in **AI configuration** and tap **Remove Saved API Key**.
 - Contact the provider that processed a request to exercise privacy rights or request deletion of data it already received.

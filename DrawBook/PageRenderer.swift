@@ -121,7 +121,7 @@ enum PageRenderer {
     /// view drawing and would turn black ink white. Pages are white paper in every theme.
     private static func inkImage(_ drawing: PKDrawing, scale: CGFloat) -> UIImage {
         var image = UIImage()
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+        UITraitCollection.current.modifyingTraits { $0.userInterfaceStyle = .light }.performAsCurrent {
             image = drawing.image(from: pageBounds, scale: scale)
         }
         return image
