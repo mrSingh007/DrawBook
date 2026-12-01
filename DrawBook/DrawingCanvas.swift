@@ -203,7 +203,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     private(set) var shapes: [NoteShape] {
         didSet {
             // Only picture changes need the image layer redrawn; ink-only edits leave it alone.
-            if shapes.lazy.filter({ $0.kind == .image }) != oldValue.lazy.filter({ $0.kind == .image }) {
+            if shapes.filter({ $0.kind == .image }) != oldValue.filter({ $0.kind == .image }) {
                 imageView.shapes = shapes.filter { $0.kind == .image }
             }
         }
