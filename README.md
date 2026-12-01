@@ -28,6 +28,7 @@ Native iPad simulator screenshots with fictional sample notebooks.
 - Undo and redo on the current page, pinch to zoom, and drag to move the page (one finger in Pencil mode, two with Touch drawing). Drag beyond a page edge to turn pages.
 - Import PDFs, export a page as PNG or a notebook as PDF, and export/restore editable backups.
 - Save automatically, with visible save errors and retry controls.
+- Choose **Default**, **Dark**, or **Light** under **Appearance** in the library sidebar. Default follows the iPad's setting. Pages stay white paper in every appearance, and so do exports.
 
 ## Get started
 
@@ -69,7 +70,7 @@ Drawing AI requires an internet connection, an API key for OpenRouter, Ollama Cl
 
 Default models: OpenRouter `openrouter/free`, Ollama Cloud `gpt-oss:120b`, Claude `claude-opus-5-5`, and OpenAI `gpt-5`.
 
-Permission applies to the selected provider, model, and page image setting. To use a different configuration, activate it first. In **AI configuration**, tap **Deactivate** for the active configuration to withdraw permission and keep its key. To delete a stored key, select its provider and tap **Remove Saved API Key**.
+Permission applies to the selected provider, model, and page image setting. To use a different configuration, activate it first. Version 1.1 asks for permission once more, because a request can now also include information about images you added; Drawing AI sends nothing until you confirm again. In **AI configuration**, tap **Deactivate** for the active configuration to withdraw permission and keep its key. To delete a stored key, select its provider and tap **Remove Saved API Key**.
 
 ![Drawing AI chat showing a sample request to add two leaves and the edited page alongside it](docs/screenshots/drawing-ai.png)
 

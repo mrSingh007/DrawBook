@@ -681,6 +681,7 @@ struct HelpSheet: View {
                     Label("Handwrite, sketch, and annotate PDFs.", systemImage: "pencil.tip")
                     Label("Choose an illustrated pen nib for ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, or crayon. Reed pen is available on iPadOS 26 or later. Tap the color circle or size button to adjust the selected tool.", systemImage: "paintpalette")
                     Label("Pinch to zoom. Drag to move the page.", systemImage: "hand.draw")
+                    Label("Choose Default, Dark, or Light under Appearance in the library sidebar. Pages stay white paper in every appearance.", systemImage: "circle.lefthalf.filled")
                 }
                 Section("Shapes") {
                     Text("Tap the Shapes tool to open its popup and add a rectangle, ellipse, triangle, line, or arrow. Tap a shape to select it, drag its body to move it, and drag the blue corner handle to resize it.")
