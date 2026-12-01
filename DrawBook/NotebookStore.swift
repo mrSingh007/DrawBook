@@ -4,6 +4,7 @@ import CryptoKit
 import PDFKit
 import PencilKit
 import ImageIO
+import UniformTypeIdentifiers
 import UIKit
 
 /// Each notebook owns a manifest, one PencilKit file per page, and optional PDF backgrounds.
@@ -424,10 +425,14 @@ final class NotebookStore: ObservableObject {
         }
     }
 
-    /// Pictures DrawBook stores are at most `maximumImagePixels` on their longest side. Reading
-    /// only the header keeps a crafted backup from decoding a huge image into memory on display.
+    /// Pictures DrawBook stores are single JPEG or PNG images at most `maximumImagePixels` on their
+    /// longest side. Reading only the header keeps a crafted backup from decoding a huge image into
+    /// memory on display; other formats could hide a larger frame behind a small first one.
     private static func isStoredImage(_ data: Data) -> Bool {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) == 1,
+              let type = CGImageSourceGetType(source) as String?,
+              type == UTType.jpeg.identifier || type == UTType.png.identifier,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int else { return false }

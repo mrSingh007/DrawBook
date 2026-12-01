@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import PencilKit
+import UniformTypeIdentifiers
 @testable import DrawBook
 
 @MainActor
@@ -72,6 +73,22 @@ final class ImageObjectTests: XCTestCase {
         let count = store.notebooks.count
         XCTAssertNil(store.importBackup(from: backup))
         XCTAssertEqual(store.notebooks.count, count)
+
+        // DrawBook writes single JPEG or PNG images; other containers can hold more frames than the first.
+        archive["images"] = [imported.filename: try twoFrameGIF().base64EncodedString()]
+        try JSONSerialization.data(withJSONObject: archive).write(to: backup)
+        XCTAssertNil(store.importBackup(from: backup))
+        XCTAssertEqual(store.notebooks.count, count)
+    }
+
+    private func twoFrameGIF() throws -> Data {
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 2, nil))
+        let frame = try XCTUnwrap(UIImage(data: redJPEG(width: 40, height: 40))?.cgImage)
+        CGImageDestinationAddImage(destination, frame, nil)
+        CGImageDestinationAddImage(destination, frame, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return data as Data
     }
 
     func testUnreferencedImagesAreRemovedAtLaunch() throws {
