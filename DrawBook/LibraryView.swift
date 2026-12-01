@@ -18,6 +18,7 @@ struct LibraryView: View {
     @State private var renameTitle = ""
     @State private var deleteID: UUID?
     @State private var shareFile: ShareFile?
+    @AppStorage(AppearanceMode.preferenceKey) private var appearance: AppearanceMode = .system
 
     private var filteredNotebooks: [Notebook] {
         store.notebooks.filter { notebook in
@@ -54,12 +55,13 @@ struct LibraryView: View {
                             .font(.subheadline.weight(.medium))
                             .padding(13)
                             .foregroundStyle(filter == item ? Theme.accent : Theme.secondary)
-                            .background(filter == item ? Color.white.opacity(0.8) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                            .background(filter == item ? Theme.surface.opacity(0.8) : .clear, in: RoundedRectangle(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 aiConfiguration
+                appearancePicker
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) {
                     Image(systemName: "internaldrive").font(.title2)
@@ -71,7 +73,7 @@ struct LibraryView: View {
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(18)
-                .background(.white.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
+                .background(Theme.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
                 .padding(.bottom, 20)
             }
             .padding(.horizontal, 20)
@@ -178,9 +180,21 @@ struct LibraryView: View {
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(13)
-                .background(.white.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    private var appearancePicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("APPEARANCE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(Theme.secondary)
+            Picker("Appearance", selection: $appearance) {
+                ForEach(AppearanceMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
         }
     }
 
@@ -212,7 +226,7 @@ struct LibraryView: View {
                     if !query.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { query = "" }.labelStyle(.iconOnly) }
                 }
                 .padding(14)
-                .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
 
                 if filteredNotebooks.isEmpty {
                     VStack(spacing: 18) {
@@ -357,7 +371,7 @@ private struct AIConfigurationPage: View {
                         .font(.title2)
                         .foregroundStyle(Theme.accent)
                         .frame(width: 52, height: 52)
-                        .background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+                        .background(Theme.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Drawing AI").font(.system(.title2, design: .serif).weight(.semibold))

@@ -222,7 +222,7 @@ struct NotebookEditor: View {
         .font(.caption2)
         .imageScale(.small)
         .padding(.horizontal, 16).padding(.vertical, 6)
-        .background(.white.opacity(0.85))
+        .background(Theme.surface.opacity(0.85))
     }
 
     private var pageRail: some View {
