@@ -626,6 +626,60 @@ final class ShapeCanvasTests: XCTestCase {
         XCTAssertEqual(pan?.allowedTouchTypes.contains(finger), false, "The laser keeps following the pencil setting")
     }
 
+    /// PencilKit keeps more drawing recognizers under the canvas than `drawingGestureRecognizer`.
+    /// One that accepts a finger makes the shape and laser drags wait until it fails, which
+    /// only happens after about 130 points of travel.
+    @MainActor
+    func testWithTouchDrawingOnlyDrawModeLetsPencilKitClaimFingers() {
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
+        let finger = NSNumber(value: UITouch.TouchType.direct.rawValue)
+        func drawingRecognizers(in view: UIView) -> [UIGestureRecognizer] {
+            (view.gestureRecognizers ?? []).filter { NSStringFromClass(type(of: $0)).contains("PKDrawingGestureRecognizer") }
+                + view.subviews.flatMap(drawingRecognizers)
+        }
+        func fingerClaimers() -> [UIGestureRecognizer] {
+            drawingRecognizers(in: host.canvas).filter { $0.isEnabled && $0.allowedTouchTypes.contains(finger) }
+        }
+        host.configure(mode: .ink, fingerDrawing: true)
+        XCTAssertGreaterThanOrEqual(drawingRecognizers(in: host.canvas).count, 2, "The probe must see PencilKit's recognizers")
+        XCTAssertFalse(fingerClaimers().isEmpty, "Touch drawing lets a finger draw in Draw mode")
+        XCTAssertEqual(host.canvas.drawingPolicy, .anyInput)
+        for mode in [CanvasMode.shapes, .laser] {
+            host.configure(mode: mode, fingerDrawing: true)
+            XCTAssertEqual(fingerClaimers().count, 0, "A finger in \(mode) mode must reach the shape or laser drag at once")
+        }
+        host.configure(mode: .ink, fingerDrawing: true)
+        XCTAssertEqual(host.canvas.drawingPolicy, .anyInput, "Returning to Draw mode restores finger drawing")
+    }
+
+    @MainActor
+    func testDraggedShapeStaysUnderTheFingerFromTouchDown() {
+        let shape = NoteShape(kind: .rectangle, frame: CGRect(x: 100, y: 100, width: 100, height: 100), filled: true)
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+        host.configure(mode: .shapes, fingerDrawing: false)
+        // A pan begins only after the touch has travelled a little from where it went down.
+        host.editTouchStart = CGPoint(x: 150, y: 150)
+        host.trackShapeDrag(.began, at: CGPoint(x: 162, y: 159))
+        host.trackShapeDrag(.changed, at: CGPoint(x: 200, y: 190))
+        host.trackShapeDrag(.ended, at: CGPoint(x: 200, y: 190))
+        XCTAssertEqual(host.shapes[0].frame, CGRect(x: 150, y: 140, width: 100, height: 100))
+
+        host.editTouchStart = CGPoint(x: 250, y: 240)
+        host.trackShapeDrag(.began, at: CGPoint(x: 262, y: 249))
+        host.trackShapeDrag(.changed, at: CGPoint(x: 290, y: 280))
+        host.trackShapeDrag(.ended, at: CGPoint(x: 290, y: 280))
+        XCTAssertEqual(host.shapes[0].frame, CGRect(x: 150, y: 140, width: 140, height: 140), "The corner handle follows the finger too")
+    }
+
+    @MainActor
+    func testLaserTrailStartsWhereTheTouchWentDown() {
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
+        host.configure(mode: .laser, fingerDrawing: false)
+        host.editTouchStart = CGPoint(x: 100, y: 100)
+        host.trackLaserDrag(.began, at: CGPoint(x: 112, y: 109))
+        XCTAssertEqual(host.laserTrails.last?.points, [CGPoint(x: 100, y: 100), CGPoint(x: 112, y: 109)])
+    }
+
     @MainActor
     func testOneFingerDragMovesPageOnlyInPencilMode() {
         let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)

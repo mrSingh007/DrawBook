@@ -36,6 +36,7 @@ Before distributing a signed release, check on a physical iPad:
 
 1. Stylus alignment, pressure/tilt where supported, palm rejection, and fast erasing.
 2. Drawing, zooming, two-finger page turns, undo/redo, and background/resume with saved notes intact.
+   Move and resize a shape, and use the laser, with a finger in Pencil mode and with Touch drawing on.
 3. PDF import, PNG/PDF export, and editable backup/restore through Files.
 4. Reinstalling over an existing installation with its original signing team and Bundle Identifier.
 5. Compact layouts and larger accessibility text sizes on the devices you intend to support.

@@ -199,10 +199,11 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     private var gestureIsResize = false
     /// Where the touch driving `editPan` went down. A pan is only recognized after the
     /// touch has travelled, which can carry it off a small target like the resize handle.
-    private var editTouchStart: CGPoint?
+    /// Drags also count from here, so the shape or laser trail stays under the touch.
+    var editTouchStart: CGPoint?
     /// A finger in Pencil mode is holding a shape, so it edits the shape instead of moving the page.
     private var fingerHoldsShape = false
-    private var laserTrails: [LaserTrail] = []
+    private(set) var laserTrails: [LaserTrail] = []
     private var laserTimer: Timer?
     var visibleLaserTrailCount: Int { laserTrails.count }
     weak var controller: CanvasController?
@@ -328,7 +329,10 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         func set<Root: AnyObject, Value: Equatable>(_ root: Root, _ path: ReferenceWritableKeyPath<Root, Value>, _ value: Value) {
             if root[keyPath: path] != value { root[keyPath: path] = value }
         }
-        set(canvas, \.drawingPolicy, fingerDrawing ? .anyInput : .pencilOnly)
+        // Fingers draw only in Draw mode. PencilKit keeps a drawing recognizer of its own
+        // enabled besides `drawingGestureRecognizer`; while it accepts fingers, shape and
+        // laser drags wait for it to fail, which takes about 130 points of travel.
+        set(canvas, \.drawingPolicy, fingerDrawing && mode == .ink ? .anyInput : .pencilOnly)
         // In Pencil mode a finger drag moves the page (and pulls past an edge to turn it).
         // With Touch drawing one finger draws, so moving the page takes two fingers.
         // The pencil never pans: it always draws or edits.
@@ -706,25 +710,31 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     }
     @objc private func editDragged(_ gesture: UIPanGestureRecognizer) {
         let point = documentPoint(gesture.location(in: self))
-        if mode == .laser {
-            switch gesture.state {
-            case .began: beginLaser(at: point)
-            case .changed: appendLaser(at: point)
-            case .ended: appendLaser(at: point); endLaser()
-            case .cancelled, .failed: clearLaserTrails()
-            default: break
-            }
-            return
+        if mode == .laser { trackLaserDrag(gesture.state, at: point) }
+        else { trackShapeDrag(gesture.state, at: point) }
+    }
+    func trackLaserDrag(_ state: UIGestureRecognizer.State, at point: CGPoint) {
+        switch state {
+        case .began:
+            beginLaser(at: editTouchStart ?? point)
+            editTouchStart = nil
+            appendLaser(at: point)
+        case .changed: appendLaser(at: point)
+        case .ended: appendLaser(at: point); endLaser()
+        case .cancelled, .failed: clearLaserTrails()
+        default: break
         }
+    }
+    func trackShapeDrag(_ state: UIGestureRecognizer.State, at point: CGPoint) {
         guard mode == .shapes else { return }
-        switch gesture.state {
+        switch state {
         case .began:
             let start = editTouchStart ?? point
             editTouchStart = nil
             if let selected = selectedShape, isResizeHandle(start, shape: selected) { gestureIsResize = true }
             else { select((shape(at: start) ?? shape(at: point))?.id); gestureIsResize = false }
             guard selectedID != nil else { return }
-            gestureStartPoint = point
+            gestureStartPoint = start
             gestureStartShapes = shapes
         case .changed:
             guard let original = gestureStartShapes,
