@@ -393,7 +393,7 @@ final class NotebookStore: ObservableObject {
                 }
                 let referenced = Self.imageFiles(in: notebook)
                 for (filename, data) in archive.images ?? [:] where referenced.contains(filename) {
-                    guard NoteShape.isValidImageFilename(filename), UIImage(data: data) != nil else {
+                    guard NoteShape.isValidImageFilename(filename), Self.isStoredImage(data) else {
                         throw StoreError.invalidDocument("the backup contains an unreadable image.")
                     }
                     try write(data, to: safeFile(filename, in: staging))
@@ -422,6 +422,16 @@ final class NotebookStore: ObservableObject {
         if failures > 0 {
             errorMessage = "\(failures) notebook(s) could not be read. Their original files have been preserved. Restore an editable backup to recover your notes."
         }
+    }
+
+    /// Pictures DrawBook stores are at most `maximumImagePixels` on their longest side. Reading
+    /// only the header keeps a crafted backup from decoding a huge image into memory on display.
+    private static func isStoredImage(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return false }
+        return width > 0 && height > 0 && CGFloat(max(width, height)) <= maximumImagePixels
     }
 
     private static func imageFiles(in notebook: Notebook) -> Set<String> {

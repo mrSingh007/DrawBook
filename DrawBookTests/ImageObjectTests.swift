@@ -51,6 +51,29 @@ final class ImageObjectTests: XCTestCase {
         XCTAssertNotNil(UIImage(contentsOfFile: restoredFile.path))
     }
 
+    func testBackupWithOversizedImageIsRejected() throws {
+        let root = testRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = NotebookStore(rootURL: root)
+        let id = try XCTUnwrap(store.createNotebook(title: "Photos", cover: .sage, paper: .blank))
+        let pageID = try XCTUnwrap(store.notebook(id: id)?.pages.first?.id)
+        let imported = try store.importImage(redJPEG(width: 40, height: 40), notebookID: id)
+        let image = NoteShape(kind: .image, frame: CGRect(x: 10, y: 10, width: 40, height: 40), imageFile: imported.filename)
+        try store.saveShapes([image], notebookID: id, pageID: pageID)
+        let backup = try store.exportBackup(notebookID: id)
+        defer { try? FileManager.default.removeItem(at: backup) }
+        XCTAssertNotNil(store.importBackup(from: backup), "An unchanged backup restores")
+
+        // DrawBook never stores a picture larger than maximumImagePixels; a backup that does
+        // would decode the full image into memory on display.
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: backup)) as? [String: Any])
+        archive["images"] = [imported.filename: redJPEG(width: 4_000, height: 1_000).base64EncodedString()]
+        try JSONSerialization.data(withJSONObject: archive).write(to: backup)
+        let count = store.notebooks.count
+        XCTAssertNil(store.importBackup(from: backup))
+        XCTAssertEqual(store.notebooks.count, count)
+    }
+
     func testUnreferencedImagesAreRemovedAtLaunch() throws {
         let root = testRoot()
         defer { try? FileManager.default.removeItem(at: root) }
