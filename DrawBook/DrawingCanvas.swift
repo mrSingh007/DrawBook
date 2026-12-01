@@ -215,9 +215,12 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         self.shapes = shapes
         paperView = PaperSurface(paper: paper, backgroundURL: backgroundURL)
         super.init(frame: .zero)
-        backgroundColor = UIColor(red: 0.91, green: 0.92, blue: 0.90, alpha: 1)
+        backgroundColor = Theme.desk
         clipsToBounds = true
         paperView.isUserInteractionEnabled = false
+        // Pages are white paper in every theme; keep PencilKit from inverting ink colors in dark mode.
+        paperView.overrideUserInterfaceStyle = .light
+        overlay.overrideUserInterfaceStyle = .light
         paperView.layer.shadowColor = UIColor.black.cgColor
         paperView.layer.shadowOpacity = 0.10
         paperView.layer.shadowRadius = 10
@@ -265,6 +268,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     /// Settings every canvas instance needs; see `replaceCanvas(with:)`.
     private func setUpCanvas(_ canvas: PageCanvasView) {
+        canvas.overrideUserInterfaceStyle = .light
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.contentInsetAdjustmentBehavior = .never

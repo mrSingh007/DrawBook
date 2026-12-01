@@ -126,7 +126,7 @@ struct ToolControls: View {
         .foregroundStyle(Theme.accent)
         .padding(.horizontal, 12)
         .frame(height: 56)
-        .background(.white.opacity(0.95))
+        .background(Theme.surface.opacity(0.95))
         .onAppear { applyBrush() }
         .onChange(of: inkColor) { _, _ in if mode == .ink { applyBrush() } }
         .onChange(of: inkWidth) { _, _ in if mode == .ink { applyBrush() } }
@@ -310,6 +310,8 @@ struct ToolControls: View {
                     showingShapes = false
                 }
                 .buttonStyle(.borderedProminent)
+                // The toolbar's accent foreground carries into this popover; match other prominent buttons.
+                .foregroundStyle(.white)
             }
             if let selected = controller.selectedShape {
                 Divider()
