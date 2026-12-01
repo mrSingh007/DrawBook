@@ -73,6 +73,12 @@ final class CanvasController: ObservableObject {
                                   rotation: rotation, fontSize: fontSize)
     }
     func addText(_ text: String, color: RGBAColor) { host?.addText(text, color: color) }
+    /// Places an imported picture on the page, if that page is still open.
+    @discardableResult
+    func addImage(filename: String, size: CGSize, pageID: UUID) -> Bool {
+        guard let host, host.pageID == pageID else { return false }
+        return host.addImage(filename: filename, size: size)
+    }
     func updateSelectedText(_ text: String) { host?.updateSelectedText(text) }
     func deleteSelectedShape() { host?.deleteSelectedShape() }
     func duplicateSelectedShape() { host?.duplicateSelectedShape() }
@@ -104,6 +110,7 @@ struct DrawingCanvas: UIViewRepresentable {
     var drawing: PKDrawing
     var paper: PaperStyle
     var backgroundURL: URL?
+    var imageDirectory: URL? = nil
     var fingerDrawing: Bool
     var controller: CanvasController
     var onChange: (PKDrawing) -> Void
@@ -116,7 +123,8 @@ struct DrawingCanvas: UIViewRepresentable {
     var onPageTurn: (PageTurnDirection) -> Void = { _ in }
 
     func makeUIView(context: Context) -> PaperCanvasHost {
-        let host = PaperCanvasHost(pageID: pageID, drawing: drawing, paper: paper, backgroundURL: backgroundURL, shapes: shapes)
+        let host = PaperCanvasHost(pageID: pageID, drawing: drawing, paper: paper, backgroundURL: backgroundURL,
+                                   shapes: shapes, imageDirectory: imageDirectory)
         host.onChange = onChange
         host.onShapesChange = onShapesChange
         host.configurePageNavigation(canGoPrevious: canGoPrevious, canGoNext: canGoNext, entryPosition: entryPosition, onTurn: onPageTurn)
@@ -158,6 +166,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     let pageID: UUID
     private(set) var canvas = PageCanvasView()
     private let paperView: PaperSurface
+    private let imageView = ImageSurface()
     private let overlay = EditingSurface()
     private var editPan: UIPanGestureRecognizer!
     private var editTap: UITapGestureRecognizer!
@@ -191,7 +200,14 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     private var lastWidth: CGFloat = 0
     private var isLayingOut = false
     private(set) var mode: CanvasMode = .ink
-    private(set) var shapes: [NoteShape]
+    private(set) var shapes: [NoteShape] {
+        didSet {
+            // Only picture changes need the image layer redrawn; ink-only edits leave it alone.
+            if shapes.filter({ $0.kind == .image }) != oldValue.filter({ $0.kind == .image }) {
+                imageView.shapes = shapes.filter { $0.kind == .image }
+            }
+        }
+    }
     private(set) var selectedID: UUID?
     var selectedShape: NoteShape? { shapes.first { $0.id == selectedID } }
     private var gestureStartShapes: [NoteShape]?
@@ -210,19 +226,29 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     var onChange: ((PKDrawing) -> Void)?
     var onShapesChange: (([NoteShape]) -> Void)?
 
-    init(pageID: UUID, drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = []) {
+    init(pageID: UUID, drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = [],
+         imageDirectory: URL? = nil) {
         self.pageID = pageID
         self.shapes = shapes
         paperView = PaperSurface(paper: paper, backgroundURL: backgroundURL)
         super.init(frame: .zero)
-        backgroundColor = UIColor(red: 0.91, green: 0.92, blue: 0.90, alpha: 1)
+        imageView.directory = imageDirectory
+        imageView.shapes = shapes.filter { $0.kind == .image }
+        backgroundColor = Theme.desk
         clipsToBounds = true
         paperView.isUserInteractionEnabled = false
+        // Pages are white paper in every theme; keep PencilKit from inverting ink colors in dark mode.
+        paperView.overrideUserInterfaceStyle = .light
+        overlay.overrideUserInterfaceStyle = .light
         paperView.layer.shadowColor = UIColor.black.cgColor
         paperView.layer.shadowOpacity = 0.10
         paperView.layer.shadowRadius = 10
         paperView.layer.shadowOffset = CGSize(width: 0, height: 4)
         addSubview(paperView)
+        // Pictures sit on the paper, under the ink, so they can be written on.
+        imageView.isUserInteractionEnabled = false
+        imageView.overrideUserInterfaceStyle = .light
+        addSubview(imageView)
         setUpCanvas(canvas)
         canvas.drawing = drawing
         canvas.minimumZoomScale = 0.1
@@ -265,6 +291,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     /// Settings every canvas instance needs; see `replaceCanvas(with:)`.
     private func setUpCanvas(_ canvas: PageCanvasView) {
+        canvas.overrideUserInterfaceStyle = .light
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.contentInsetAdjustmentBehavior = .never
@@ -538,6 +565,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         paperView.frame = CGRect(x: -canvas.contentOffset.x, y: -canvas.contentOffset.y,
                                  width: PageRenderer.pageSize.width * canvas.zoomScale,
                                  height: PageRenderer.pageSize.height * canvas.zoomScale)
+        imageView.frame = paperView.frame
         overlay.setNeedsDisplay()
     }
 
@@ -566,6 +594,20 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         fitText(&changed[index])
         replaceShapesWithUndo(changed, selected: selectedID, name: "Edit Text")
     }
+    /// Adds a picture at the middle of the visible page, scaled to fit comfortably.
+    @discardableResult
+    func addImage(filename: String, size: CGSize) -> Bool {
+        guard NoteShape.isValidImageFilename(filename), size.width > 0, size.height > 0 else { return false }
+        let page = PageRenderer.pageSize
+        let scale = min(1, page.width * 0.6 / size.width, page.height * 0.5 / size.height)
+        let width = max(20, size.width * scale), height = max(20, size.height * scale)
+        let center = documentPoint(CGPoint(x: bounds.midX, y: bounds.midY))
+        let frame = bounded(CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height), kind: .image)
+        let shape = NoteShape(kind: .image, frame: frame, imageFile: filename)
+        guard shape.hasValidContent else { return false }
+        replaceShapesWithUndo(shapes + [shape], selected: shape.id, name: "Add Image")
+        return true
+    }
     private func fitText(_ shape: inout NoteShape) {
         guard let text = shape.text else { return }
         shape.frame.size.height = ShapeRenderer.textHeight(text, width: shape.frame.width, fontSize: shape.fontSize)
@@ -580,9 +622,11 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
             // A flat line becomes a closed shape with two positive sides, which storage requires.
             changed[index].frame = bounded(changed[index].frame, kind: kind)
         }
-        if let color { changed[index].color = color }
-        if let lineWidth, lineWidth.isFinite { changed[index].lineWidth = min(40, max(0.5, lineWidth)) }
-        if let filled { changed[index].filled = filled }
+        // A picture has no stroke, fill, or tint.
+        let styleable = changed[index].kind != .image
+        if let color, styleable { changed[index].color = color }
+        if let lineWidth, lineWidth.isFinite, styleable { changed[index].lineWidth = min(40, max(0.5, lineWidth)) }
+        if let filled, styleable { changed[index].filled = filled }
         if let rotation, rotation.isFinite { changed[index].rotation = rotation.truncatingRemainder(dividingBy: 360) }
         if let fontSize, (6...144).contains(fontSize), changed[index].kind == .text {
             changed[index].fontSize = fontSize
@@ -678,7 +722,9 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
                       y: min(max(frame.origin.y, 0), PageRenderer.pageSize.height - height), width: width, height: height)
     }
     private func shape(at point: CGPoint) -> NoteShape? {
-        for shape in shapes.reversed() {
+        // Pictures are drawn beneath every other object, so those are hit first.
+        let ordered = shapes.reversed().filter { $0.kind != .image } + shapes.reversed().filter { $0.kind == .image }
+        for shape in ordered {
             if ShapeRenderer.hitTest(point, shape: shape, tolerance: 9 / canvas.zoomScale) { return shape }
         }
         // Nothing painted here. An outline shape is still grabbed by its empty middle;
@@ -742,9 +788,17 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
             var changed = original
             let dx = point.x - gestureStartPoint.x, dy = point.y - gestureStartPoint.y
             let frame = original[index].frame
-            let requested = gestureIsResize
+            var requested = gestureIsResize
                 ? CGRect(x: frame.minX, y: frame.minY, width: frame.width + dx, height: frame.height + dy)
                 : frame.offsetBy(dx: dx, dy: dy)
+            if gestureIsResize, original[index].kind == .image, frame.width > 0, frame.height > 0 {
+                // Keep a picture's proportions, and stop at the page edge instead of squashing it.
+                let largest = min((PageRenderer.pageSize.width - frame.minX) / frame.width,
+                                  (PageRenderer.pageSize.height - frame.minY) / frame.height)
+                let smallest = 20 / min(frame.width, frame.height)
+                let scale = min(largest, max(smallest, max(requested.width / frame.width, requested.height / frame.height)))
+                requested.size = CGSize(width: frame.width * scale, height: frame.height * scale)
+            }
             changed[index].frame = bounded(requested, kind: changed[index].kind)
             shapes = changed
             publishSelection()
@@ -1066,6 +1120,27 @@ private final class PaperSurface: UIView {
         context.saveGState()
         context.scaleBy(x: bounds.width / PageRenderer.pageSize.width, y: bounds.height / PageRenderer.pageSize.height)
         PageRenderer.drawBackground(paper: paper, backgroundURL: backgroundURL, in: context)
+        context.restoreGState()
+    }
+}
+
+/// Draws a page's pictures between the paper and the ink.
+@MainActor
+private final class ImageSurface: UIView {
+    var directory: URL?
+    var shapes: [NoteShape] = [] { didSet { setNeedsDisplay() } }
+    init() {
+        super.init(frame: PageRenderer.pageBounds)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func draw(_ rect: CGRect) {
+        guard !shapes.isEmpty, let context = UIGraphicsGetCurrentContext() else { return }
+        context.saveGState()
+        context.scaleBy(x: bounds.width / PageRenderer.pageSize.width, y: bounds.height / PageRenderer.pageSize.height)
+        ShapeRenderer.drawImages(shapes, in: context, directory: directory)
         context.restoreGState()
     }
 }

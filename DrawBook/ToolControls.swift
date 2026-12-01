@@ -1,11 +1,14 @@
 import SwiftUI
 import PencilKit
 
+enum ImageSource { case photos, files }
+
 /// One full-width row keeps tools close to the paper without a second floating palette.
 struct ToolControls: View {
     @Binding var mode: CanvasMode
     @Binding var showPages: Bool
     @ObservedObject var controller: CanvasController
+    var onAddImage: (ImageSource) -> Void = { _ in }
     @State private var brush: Brush = .pen
     @State private var inkColor: Color = .black
     @State private var inkWidth = 3.0
@@ -61,6 +64,18 @@ struct ToolControls: View {
                         mode = .shapes
                         textEdit = TextEdit(target: nil)
                     }
+                    Menu {
+                        Button("Photo Library", systemImage: "photo.on.rectangle") { onAddImage(.photos) }
+                        Button("Files", systemImage: "folder") { onAddImage(.files) }
+                    } label: {
+                        Image(systemName: "photo.badge.plus")
+                            .frame(width: 34, height: 40)
+                            .foregroundStyle(Theme.secondary)
+                            .frame(height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Add Image")
+                    .help("Add Image")
                     if mode == .shapes, let selectedText {
                         toolButton("Edit Text", symbol: "character.cursor.ibeam", selected: false) {
                             textEdit = TextEdit(target: selectedText)
@@ -126,7 +141,7 @@ struct ToolControls: View {
         .foregroundStyle(Theme.accent)
         .padding(.horizontal, 12)
         .frame(height: 56)
-        .background(.white.opacity(0.95))
+        .background(Theme.surface.opacity(0.95))
         .onAppear { applyBrush() }
         .onChange(of: inkColor) { _, _ in if mode == .ink { applyBrush() } }
         .onChange(of: inkWidth) { _, _ in if mode == .ink { applyBrush() } }
@@ -145,7 +160,9 @@ struct ToolControls: View {
     }
 
     private var separator: some View { Divider().frame(height: 22).padding(.horizontal, 3) }
-    private var canStyle: Bool { mode == .shapes || (mode == .ink && brush.isInk) }
+    private var canStyle: Bool {
+        (mode == .shapes && controller.selectedShape?.kind != .image) || (mode == .ink && brush.isInk)
+    }
     private var isErasing: Bool { mode == .ink && brush == .eraser }
     private var canResize: Bool { canStyle || isErasing }
     private var selectedText: NoteShape? { controller.selectedShape.flatMap { $0.kind == .text ? $0 : nil } }
@@ -310,6 +327,8 @@ struct ToolControls: View {
                     showingShapes = false
                 }
                 .buttonStyle(.borderedProminent)
+                // The toolbar's accent foreground carries into this popover; match other prominent buttons.
+                .foregroundStyle(.white)
             }
             if let selected = controller.selectedShape {
                 Divider()

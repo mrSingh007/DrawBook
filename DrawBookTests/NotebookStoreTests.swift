@@ -304,7 +304,46 @@ final class PageRendererTests: XCTestCase {
     }
 
     @MainActor
-    private func redDrawing() -> PKDrawing {
+    func testInkKeepsItsColorWhileTheIPadIsInDarkMode() throws {
+        // Outside view drawing, the current traits follow the iPad's appearance, and PencilKit
+        // renders black ink as white in dark mode. Pages are white paper in every theme.
+        let folder = testFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = NotebookStore(rootURL: folder)
+        let id = try XCTUnwrap(store.createNotebook(title: "Dark mode", cover: .sage, paper: .blank))
+        let page = try XCTUnwrap(store.notebook(id: id)?.pages.first)
+        let ink = redDrawing(color: .black)
+        try store.saveDrawing(ink, notebookID: id, pageID: page.id)
+
+        var png: Result<URL, Error>?
+        var pdf: Result<URL, Error>?
+        var thumbnail = UIImage()
+        var snapshot: Data?
+        UITraitCollection(userInterfaceStyle: .dark).performAsCurrent {
+            png = Result { try PageRenderer.png(drawing: ink, paper: .blank, backgroundURL: nil) }
+            pdf = Result { try PageRenderer.pdf(notebook: XCTUnwrap(store.notebook(id: id)), store: store) }
+            thumbnail = PageRenderer.thumbnail(drawing: ink, paper: .blank, backgroundURL: nil)
+            snapshot = PageRenderer.aiSnapshot(drawing: ink, paper: .blank, backgroundURL: nil, shapes: [], grid: false)
+        }
+        let pngURL = try XCTUnwrap(png).get(), pdfURL = try XCTUnwrap(pdf).get()
+        defer {
+            try? FileManager.default.removeItem(at: pngURL.deletingLastPathComponent())
+            try? FileManager.default.removeItem(at: pdfURL.deletingLastPathComponent())
+        }
+        let pdfPage = try XCTUnwrap(PDFDocument(url: pdfURL)?.page(at: 0))
+        let rendered: [(String, UIImage)] = [
+            ("PNG", try XCTUnwrap(UIImage(contentsOfFile: pngURL.path))),
+            ("PDF", pdfPage.thumbnail(of: CGSize(width: 768, height: 1024), for: .mediaBox)),
+            ("thumbnail", thumbnail),
+            ("AI snapshot", try XCTUnwrap(snapshot.flatMap(UIImage.init(data:))))
+        ]
+        for (name, image) in rendered {
+            XCTAssertGreaterThan(try colorCounts(image).dark, 500, "Black ink must stay black in the \(name).")
+        }
+    }
+
+    @MainActor
+    private func redDrawing(color: UIColor = .red) -> PKDrawing {
         let points = [CGPoint(x: 150, y: 400), CGPoint(x: 350, y: 400), CGPoint(x: 600, y: 400)]
             .enumerated().map { index, point in
                 PKStrokePoint(location: point, timeOffset: Double(index) * 0.1,
@@ -312,7 +351,7 @@ final class PageRendererTests: XCTestCase {
                               force: 1, azimuth: 0, altitude: .pi / 2)
             }
         let path = PKStrokePath(controlPoints: points, creationDate: Date())
-        return PKDrawing(strokes: [PKStroke(ink: PKInk(.pen, color: .red), path: path)])
+        return PKDrawing(strokes: [PKStroke(ink: PKInk(.pen, color: color), path: path)])
     }
 
     private func testFolder() -> URL {
@@ -325,6 +364,7 @@ final class PageRendererTests: XCTestCase {
         var green = 0
         var guides = 0
         var white = 0
+        var dark = 0
         var transparent = 0
     }
 
@@ -351,6 +391,7 @@ final class PageRendererTests: XCTestCase {
             if blue > 200 && red < 80 && green < 80 { result.blue += 1 }
             if green > 200 && red < 80 && blue < 80 { result.green += 1 }
             if red > 250 && green > 250 && blue > 250 { result.white += 1 }
+            if red < 60 && green < 60 && blue < 60 { result.dark += 1 }
             if red > 150 && green > 150 && blue > 150 && red < 250 && green < 250 && blue < 250 {
                 result.guides += 1
             }

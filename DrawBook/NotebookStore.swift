@@ -3,6 +3,9 @@ import Combine
 import CryptoKit
 import PDFKit
 import PencilKit
+import ImageIO
+import UniformTypeIdentifiers
+import UIKit
 
 /// Each notebook owns a manifest, one PencilKit file per page, and optional PDF backgrounds.
 /// The app has no cloud container. Its private directory is also excluded from device backups.
@@ -31,6 +34,8 @@ final class NotebookStore: ObservableObject {
         var notebook: Notebook
         var drawings: [String: Data]
         var backgrounds: [String: Data]
+        /// Pictures placed on pages. Optional so backups made before image support still restore.
+        var images: [String: Data]? = nil
     }
 
     /// PencilKit may accept arbitrary bytes as an empty drawing without throwing.
@@ -111,6 +116,12 @@ final class NotebookStore: ObservableObject {
                         let data = try Data(contentsOf: safeFile(filename, in: directory(id)))
                         try write(data, to: safeFile(filename, in: staging))
                     }
+                }
+                for filename in Self.imageFiles(in: original) {
+                    let source = try safeFile(filename, in: directory(id))
+                    // A picture that is already missing keeps showing its placeholder in the copy.
+                    guard fileManager.fileExists(atPath: source.path) else { continue }
+                    try fileManager.copyItem(at: source, to: safeFile(filename, in: staging))
                 }
             }
             return copy.id
@@ -229,6 +240,47 @@ final class NotebookStore: ObservableObject {
         return try? safeFile(filename, in: directory(notebookID))
     }
 
+    /// Pictures for a notebook's image objects live in its folder, next to the manifest.
+    func imageDirectory(notebookID: UUID) -> URL? {
+        guard available, notebook(id: notebookID) != nil else { return nil }
+        return directory(notebookID)
+    }
+
+    /// Largest side, in pixels, of a picture kept on a page; enough for sharp 2x exports.
+    static let maximumImagePixels: CGFloat = 2_048
+
+    /// Copies a picture into the notebook, downscaled and with its orientation applied.
+    /// The caller adds the returned file to a page as an image object.
+    func importImage(_ data: Data, notebookID: UUID) throws -> (filename: String, size: CGSize) {
+        _ = try requireNotebook(notebookID)
+        guard data.count <= 100 * 1_024 * 1_024 else {
+            throw StoreError.oversized("Images larger than 100 MB cannot be added to a page.")
+        }
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, options), CGImageSourceGetCount(source) > 0 else {
+            throw StoreError.invalidDocument("choose a readable image.")
+        }
+        let thumbnailOptions = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Self.maximumImagePixels
+        ] as CFDictionary
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions),
+              cgImage.width > 0, cgImage.height > 0 else {
+            throw StoreError.invalidDocument("the image could not be decoded.")
+        }
+        let image = UIImage(cgImage: cgImage)
+        let alpha = cgImage.alphaInfo
+        let hasAlpha = alpha != .none && alpha != .noneSkipFirst && alpha != .noneSkipLast
+        let filename = "image-\(UUID().uuidString).\(hasAlpha ? "png" : "jpg")"
+        guard let encoded = hasAlpha ? image.pngData() : image.jpegData(compressionQuality: 0.85) else {
+            throw StoreError.invalidDocument("the image could not be converted.")
+        }
+        try write(encoded, to: safeFile(filename, in: directory(notebookID)))
+        return (filename, CGSize(width: cgImage.width, height: cgImage.height))
+    }
+
     @discardableResult
     func importPDF(from url: URL) -> UUID? {
         perform {
@@ -272,11 +324,16 @@ final class NotebookStore: ObservableObject {
             estimated += (bytes + 2) / 3 * 4 + 64
             guard estimated <= Self.maximumBackupBytes else { throw tooLarge }
         }
+        let imageFiles = Self.imageFiles(in: notebook)
         for page in notebook.pages {
             if let filename = page.backgroundFile {
                 let url = try safeFile(filename, in: directory(notebookID))
                 if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize { try reserve(size) }
             }
+        }
+        for filename in imageFiles {
+            let url = try safeFile(filename, in: directory(notebookID))
+            if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize { try reserve(size) }
         }
         for page in notebook.pages {
             let ink = try encodeDrawing(drawingForExport(notebookID: notebookID, pageID: page.id))
@@ -290,7 +347,15 @@ final class NotebookStore: ObservableObject {
                 backgrounds[filename] = data
             }
         }
-        let archive = Backup(notebook: notebook, drawings: drawings, backgrounds: backgrounds)
+        var images: [String: Data] = [:]
+        for filename in imageFiles {
+            let url = try safeFile(filename, in: directory(notebookID))
+            // A picture that is already missing shows a placeholder here and after restore.
+            guard fileManager.fileExists(atPath: url.path) else { continue }
+            images[filename] = try Data(contentsOf: url)
+        }
+        let archive = Backup(notebook: notebook, drawings: drawings, backgrounds: backgrounds,
+                             images: images.isEmpty ? nil : images)
         let encoded = try JSONEncoder().encode(archive)
         guard encoded.count <= Self.maximumBackupBytes else { throw tooLarge }
         let folder = fileManager.temporaryDirectory.appendingPathComponent("DrawBookExports", isDirectory: true)
@@ -327,6 +392,13 @@ final class NotebookStore: ObservableObject {
                         try write(data, to: safeFile(filename, in: staging))
                     }
                 }
+                let referenced = Self.imageFiles(in: notebook)
+                for (filename, data) in archive.images ?? [:] where referenced.contains(filename) {
+                    guard NoteShape.isValidImageFilename(filename), Self.isStoredImage(data) else {
+                        throw StoreError.invalidDocument("the backup contains an unreadable image.")
+                    }
+                    try write(data, to: safeFile(filename, in: staging))
+                }
             }
             return notebook.id
         }
@@ -344,11 +416,40 @@ final class NotebookStore: ObservableObject {
                 }
                 try validate(manifest.notebook)
                 notebooks.append(manifest.notebook)
+                removeUnusedImages(of: manifest.notebook, in: child)
             } catch { failures += 1 }
         }
         sortLibrary()
         if failures > 0 {
             errorMessage = "\(failures) notebook(s) could not be read. Their original files have been preserved. Restore an editable backup to recover your notes."
+        }
+    }
+
+    /// Pictures DrawBook stores are single JPEG or PNG images at most `maximumImagePixels` on their
+    /// longest side. Reading only the header keeps a crafted backup from decoding a huge image into
+    /// memory on display; other formats could hide a larger frame behind a small first one.
+    private static func isStoredImage(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) == 1,
+              let type = CGImageSourceGetType(source) as String?,
+              type == UTType.jpeg.identifier || type == UTType.png.identifier,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return false }
+        return width > 0 && height > 0 && CGFloat(max(width, height)) <= maximumImagePixels
+    }
+
+    private static func imageFiles(in notebook: Notebook) -> Set<String> {
+        Set(notebook.pages.flatMap { $0.shapes.compactMap(\.imageFile) })
+    }
+
+    /// Deleted or undone pictures keep their files while a page is open, so undo can
+    /// bring them back. Nothing is open at launch, which makes it safe to tidy up here.
+    private func removeUnusedImages(of notebook: Notebook, in folder: URL) {
+        let referenced = Self.imageFiles(in: notebook)
+        guard let files = try? fileManager.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in files where NoteShape.isValidImageFilename(name) && !referenced.contains(name) {
+            try? fileManager.removeItem(at: folder.appendingPathComponent(name))
         }
     }
 
@@ -397,7 +498,7 @@ final class NotebookStore: ObservableObject {
                 throw StoreError.invalidDocument("a shape has invalid geometry or styling.")
             }
             guard shape.hasValidContent else {
-                throw StoreError.invalidDocument("a text box or path has invalid content.")
+                throw StoreError.invalidDocument("a text box, path, or image has invalid content.")
             }
         }
     }

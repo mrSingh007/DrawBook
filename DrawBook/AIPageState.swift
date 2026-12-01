@@ -93,6 +93,7 @@ final class AIPageKeys {
         case .arrow: return "arrow"
         case .text: return "text"
         case .path: return "path"
+        case .image: return "image"
         }
     }
 }
@@ -112,6 +113,8 @@ final class AIPageState {
         var pen = PKInkingTool(.pen, color: .black, width: 3)
         /// The imported PDF page, drawn behind page images.
         var backgroundURL: URL? = nil
+        /// Where the notebook's pictures are stored, so view_page can show them.
+        var imageDirectory: URL? = nil
     }
 
     enum PointDetail: String { case sketches, all, none }
@@ -800,9 +803,9 @@ final class AIPageState {
         var result: JSONObject = [
             "kind": .string(shape.kind.rawValue),
             "x": .number(round1(shape.frame.minX)), "y": .number(round1(shape.frame.minY)),
-            "width": .number(round1(shape.frame.width)), "height": .number(round1(shape.frame.height)),
-            "color": .string(hex(shape.color.uiColor))
+            "width": .number(round1(shape.frame.width)), "height": .number(round1(shape.frame.height))
         ]
+        if shape.kind != .image { result["color"] = .string(hex(shape.color.uiColor)) }
         if shape.rotation != 0 { result["rotation"] = .number(round1(shape.rotation)) }
         switch shape.kind {
         case .text:
@@ -816,6 +819,8 @@ final class AIPageState {
             result["closed"] = .bool(shape.closed)
             result["lineWidth"] = .number(round1(shape.lineWidth))
             result["filled"] = .bool(shape.filled)
+        case .image:
+            break
         default:
             result["lineWidth"] = .number(round1(shape.lineWidth))
             result["filled"] = .bool(shape.filled)
@@ -863,8 +868,8 @@ final class AIPageState {
                 shape.kind = kind
             }
         } else {
-            guard let kind = fields["kind"]?.stringValue.flatMap(ShapeKind.init(rawValue:)) else {
-                throw AIPageStateError(message: "\(path)/kind must be one of text, rectangle, ellipse, triangle, line, arrow, path.")
+            guard let kind = fields["kind"]?.stringValue.flatMap(ShapeKind.init(rawValue:)), kind != .image else {
+                throw AIPageStateError(message: "\(path)/kind must be one of text, rectangle, ellipse, triangle, line, arrow, path. Images can only be added by the user.")
             }
             shape = NoteShape(kind: kind, frame: .zero)
             if kind == .path {
@@ -883,6 +888,9 @@ final class AIPageState {
         }
         if shape.kind == .text, changed("filled") || changed("lineWidth") {
             throw AIPageStateError(message: "\(path): text has no filled or lineWidth.")
+        }
+        if shape.kind == .image, changed("filled") || changed("lineWidth") || changed("color") {
+            throw AIPageStateError(message: "\(path): an image only has x, y, width, height, and rotation.")
         }
 
         if changed("text") {
@@ -1116,6 +1124,7 @@ extension AIPageState {
       rectangle, ellipse, triangle {kind,x,y,width,height,color,lineWidth,filled,rotation}.
       line, arrow {same}; they run from the bottom left to the top right of the frame; one dimension may be 0.
       path {kind,points:[[x,y],…] (2-101 points),closed,filled,color,lineWidth} for custom drawings.
+      image {kind,x,y,width,height,rotation}: a picture the user added, drawn beneath ink and other objects. You can move, resize, rotate, or remove one, but not add one.
       rotation is clockwise degrees about the frame center; colors are #RRGGBB.
     - ink: freehand strokes {brush,color,width,bounds,points}. brush is pen, monoline, marker (highlighter), fountainPen, pencil, watercolor, crayon, or reed. A partly erased stroke has "paths" instead of "points". Replace bounds to move or resize, points to reshape, or color, brush, width to restyle.
 
@@ -1221,7 +1230,8 @@ extension AIPageState {
     private func viewPage(grid: Bool) -> AIToolOutcome {
         let page = content
         guard let image = PageRenderer.aiSnapshot(drawing: page.drawing, paper: info.paper,
-                                                  backgroundURL: info.backgroundURL, shapes: page.shapes, grid: grid) else {
+                                                  backgroundURL: info.backgroundURL, shapes: page.shapes,
+                                                  imageDirectory: info.imageDirectory, grid: grid) else {
             return AIToolOutcome(result: Self.failure("The page image couldn’t be rendered. Use get_page_state instead."),
                                  summary: "Couldn’t view the page")
         }

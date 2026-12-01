@@ -38,6 +38,16 @@ Version 1.0.1 (5) fixes moving and resizing shapes with a finger while Touch dra
 - On an iPad Air 11-inch (M4) with iPadOS 27.2.1, XCUITest finger drags in Pencil mode and with Touch drawing on: a 180 x 140 point drag moved a rectangle 180 x 140 points, and a 120 x 100 point drag on the resize handle grew it by 120 x 100 points. Version 1.0 moved it only 44 x 34 points and did not resize it with Touch drawing on.
 - With Touch drawing on, a finger laser trail starts where the finger touches down.
 
+## Version 1.1
+
+Version 1.1 (6) adds Default, Dark, and Light appearance (#6) and image import (#7). Checked on 1 December 2026:
+
+- In dark mode, PencilKit rendered black ink as white in PNG and PDF exports, page thumbnails, and AI page images once the light-only lock was gone. Rendering now uses light traits; a regression test covers all four outputs. Version 1.0.1 was not affected.
+- Drawing AI permission moved to a new version. After the update the chat stays off, and the library shows Confirm Drawing AI again until the user reviews the updated notice, which mentions images, and taps Activate.
+- Backup restore accepts only single JPEG or PNG images up to 2048 pixels on the longest side.
+- 131 regression cases passed on the iPad (A16) simulator with iPadOS 27.2 in dark mode, including restoring a backup with a transparent PNG picture.
+- XCUITest on the same simulator in dark mode, with the app set to Dark and to Light: library, editor, page thumbnails, adding a photo from the Photo Library without a permission prompt, the photo beneath ink, and rotating it from the Shapes popup. With permission from 1.0.1 and a saved key, the library and AI configuration show Confirm Drawing AI again in light and dark appearance.
+
 ## Remaining hardware checks
 
 Before distributing a signed release, check on a physical iPad:
@@ -46,7 +56,7 @@ Before distributing a signed release, check on a physical iPad:
 2. Drawing, zooming, two-finger page turns, undo/redo, and background/resume with saved notes intact.
    Move and resize a shape with a finger in Pencil mode and with Touch drawing on. With Touch drawing on, a finger
    laser trail starts where the finger touches down; in Pencil mode the laser follows only the pencil.
-3. PDF import, PNG/PDF export, and editable backup/restore through Files.
+3. PDF import, image import from Photos and Files, PNG/PDF export, and editable backup/restore through Files, in light and dark appearance.
 4. Reinstalling over an existing installation with its original signing team and Bundle Identifier.
 5. Compact layouts and larger accessibility text sizes on the devices you intend to support.
 

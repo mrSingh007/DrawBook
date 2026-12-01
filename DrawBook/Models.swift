@@ -50,10 +50,10 @@ struct NotePage: Codable, Identifiable, Equatable {
 }
 
 enum ShapeKind: String, Codable, CaseIterable, Identifiable {
-    case rectangle, ellipse, triangle, line, arrow, text, path
+    case rectangle, ellipse, triangle, line, arrow, text, path, image
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
-    var isPrimitive: Bool { self != .text && self != .path }
+    var isPrimitive: Bool { self != .text && self != .path && self != .image }
     var symbol: String {
         switch self {
         case .rectangle: return "rectangle"
@@ -63,6 +63,7 @@ enum ShapeKind: String, Codable, CaseIterable, Identifiable {
         case .arrow: return "arrow.up.right"
         case .text: return "textformat"
         case .path: return "scribble"
+        case .image: return "photo"
         }
     }
 }
@@ -122,19 +123,22 @@ struct NoteShape: Codable, Identifiable, Equatable {
     /// Vertices normalized to the unrotated frame, so they move and resize with it.
     var points: [CGPoint] = []
     var closed = false
+    /// An imported picture stored beside the notebook manifest. Images sit below
+    /// ink so they can be annotated, and are never cut by the rubber.
+    var imageFile: String?
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, frame, color, lineWidth, filled, rotation, erasureMasks, text, fontSize, points, closed
+        case id, kind, frame, color, lineWidth, filled, rotation, erasureMasks, text, fontSize, points, closed, imageFile
     }
 
     init(id: UUID = UUID(), kind: ShapeKind, frame: CGRect, color: RGBAColor = .black,
          lineWidth: Double = 3, filled: Bool = false, rotation: Double = 0,
          erasureMasks: [ShapeErasureMask] = [], text: String? = nil, fontSize: Double = 24,
-         points: [CGPoint] = [], closed: Bool = false) {
+         points: [CGPoint] = [], closed: Bool = false, imageFile: String? = nil) {
         self.id = id; self.kind = kind; self.frame = frame; self.color = color
         self.lineWidth = lineWidth; self.filled = filled; self.rotation = rotation
         self.erasureMasks = erasureMasks; self.text = text; self.fontSize = fontSize
-        self.points = points; self.closed = closed
+        self.points = points; self.closed = closed; self.imageFile = imageFile
     }
 
     init(from decoder: Decoder) throws {
@@ -151,13 +155,22 @@ struct NoteShape: Codable, Identifiable, Equatable {
         fontSize = try values.decodeIfPresent(Double.self, forKey: .fontSize) ?? 24
         points = try values.decodeIfPresent([CGPoint].self, forKey: .points) ?? []
         closed = try values.decodeIfPresent(Bool.self, forKey: .closed) ?? false
+        imageFile = try values.decodeIfPresent(String.self, forKey: .imageFile)
+    }
+
+    /// Image files are app-named, so a manifest can never point outside its notebook folder.
+    static func isValidImageFilename(_ name: String) -> Bool {
+        for suffix in [".jpg", ".png"] where name.hasPrefix("image-") && name.hasSuffix(suffix) {
+            return UUID(uuidString: String(name.dropFirst(6).dropLast(suffix.count))) != nil
+        }
+        return false
     }
 
     var fillsPath: Bool {
         switch kind {
         case .rectangle, .ellipse, .triangle: return filled
         case .path: return filled && closed
-        case .line, .arrow, .text: return false
+        case .line, .arrow, .text, .image: return false
         }
     }
 
@@ -172,6 +185,8 @@ struct NoteShape: Codable, Identifiable, Equatable {
             guard (2...101).contains(points.count), let first = points.first else { return false }
             return points.allSatisfy { (0...1).contains($0.x) && (0...1).contains($0.y) }
                 && points.contains { $0 != first }
+        case .image:
+            return imageFile.map(Self.isValidImageFilename) ?? false
         case .rectangle, .ellipse, .triangle, .line, .arrow:
             return true
         }

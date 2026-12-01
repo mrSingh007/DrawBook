@@ -19,13 +19,16 @@ enum PageRenderer {
         }
     }
 
-    static func thumbnail(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = []) -> UIImage {
-        image(drawing: drawing, paper: paper, backgroundURL: backgroundURL, shapes: shapes, scale: 0.4)
+    static func thumbnail(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = [],
+                          imageDirectory: URL? = nil) -> UIImage {
+        image(drawing: drawing, paper: paper, backgroundURL: backgroundURL, shapes: shapes, imageDirectory: imageDirectory, scale: 0.4)
     }
 
-    static func png(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = []) throws -> URL {
+    static func png(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = [],
+                    imageDirectory: URL? = nil) throws -> URL {
         try validateBackground(backgroundURL)
-        let rendered = image(drawing: drawing, paper: paper, backgroundURL: backgroundURL, shapes: shapes, scale: 2)
+        let rendered = image(drawing: drawing, paper: paper, backgroundURL: backgroundURL, shapes: shapes,
+                             imageDirectory: imageDirectory, scale: 2)
         guard let data = rendered.pngData() else { throw ExportError.imageEncoding }
         let url = try exportURL(name: "Page", extension: "png")
         try data.write(to: url, options: .atomic)
@@ -46,6 +49,7 @@ enum PageRenderer {
         let format = UIGraphicsPDFRendererFormat()
         format.documentInfo = [kCGPDFContextTitle as String: notebook.title,
                                kCGPDFContextCreator as String: "DrawBook"]
+        let imageDirectory = store.imageDirectory(notebookID: notebook.id)
         let renderer = UIGraphicsPDFRenderer(bounds: pageBounds, format: format)
         try renderer.writePDF(to: url) { output in
             for page in notebook.pages {
@@ -53,8 +57,9 @@ enum PageRenderer {
                 drawBackground(paper: page.paper,
                                backgroundURL: store.backgroundURL(notebookID: notebook.id, pageID: page.id),
                                in: output.cgContext)
+                ShapeRenderer.drawImages(shapes[page.id] ?? [], in: output.cgContext, directory: imageDirectory)
                 let ink = drawings[page.id] ?? PKDrawing()
-                ink.image(from: pageBounds, scale: 2).draw(in: pageBounds)
+                inkImage(ink, scale: 2).draw(in: pageBounds)
                 ShapeRenderer.draw(shapes[page.id] ?? [], in: output.cgContext)
             }
         }
@@ -112,13 +117,25 @@ enum PageRenderer {
         }
     }
 
-    private static func image(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape], scale: CGFloat) -> UIImage {
+    /// PencilKit renders ink for the current traits, which follow the iPad's dark mode outside
+    /// view drawing and would turn black ink white. Pages are white paper in every theme.
+    private static func inkImage(_ drawing: PKDrawing, scale: CGFloat) -> UIImage {
+        var image = UIImage()
+        UITraitCollection.current.modifyingTraits { $0.userInterfaceStyle = .light }.performAsCurrent {
+            image = drawing.image(from: pageBounds, scale: scale)
+        }
+        return image
+    }
+
+    private static func image(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape],
+                              imageDirectory: URL?, scale: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = true
         return UIGraphicsImageRenderer(size: pageSize, format: format).image { output in
             drawBackground(paper: paper, backgroundURL: backgroundURL, in: output.cgContext)
-            drawing.image(from: pageBounds, scale: max(scale, 1)).draw(in: pageBounds)
+            ShapeRenderer.drawImages(shapes, in: output.cgContext, directory: imageDirectory)
+            inkImage(drawing, scale: max(scale, 1)).draw(in: pageBounds)
             ShapeRenderer.draw(shapes, in: output.cgContext)
         }
     }
@@ -126,13 +143,14 @@ enum PageRenderer {
     /// A JPEG of the page for Drawing AI, in page points (1 pixel = 1 point at scale 1).
     /// The optional grid labels page coordinates every 100 points so the model can place edits.
     static func aiSnapshot(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape],
-                           grid: Bool, scale: CGFloat = 1, quality: CGFloat = 0.7) -> Data? {
+                           imageDirectory: URL? = nil, grid: Bool, scale: CGFloat = 1, quality: CGFloat = 0.7) -> Data? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = true
         let rendered = UIGraphicsImageRenderer(size: pageSize, format: format).image { output in
             drawBackground(paper: paper, backgroundURL: backgroundURL, in: output.cgContext)
-            drawing.image(from: pageBounds, scale: max(scale, 1)).draw(in: pageBounds)
+            ShapeRenderer.drawImages(shapes, in: output.cgContext, directory: imageDirectory)
+            inkImage(drawing, scale: max(scale, 1)).draw(in: pageBounds)
             ShapeRenderer.draw(shapes, in: output.cgContext)
             if grid { drawCoordinateGrid(in: output.cgContext) }
         }

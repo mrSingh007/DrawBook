@@ -1,5 +1,6 @@
 import SwiftUI
 import PencilKit
+import PhotosUI
 
 struct NotebookEditor: View {
     @EnvironmentObject private var store: NotebookStore
@@ -30,6 +31,9 @@ struct NotebookEditor: View {
     /// Bumped when a page's saved content changes, so only that page's thumbnail re-renders.
     @State private var pageRevisions: [UUID: Int] = [:]
     @State private var thumbnails = ThumbnailCache()
+    @State private var choosingPhoto = false
+    @State private var photoSelection: PhotosPickerItem?
+    @State private var choosingImageFile = false
     let notebookID: UUID
 
     private var notebook: Notebook? { store.notebook(id: notebookID) }
@@ -39,7 +43,12 @@ struct NotebookEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ToolControls(mode: $mode, showPages: $showPages, controller: canvasController)
+            ToolControls(mode: $mode, showPages: $showPages, controller: canvasController) { source in
+                switch source {
+                case .photos: choosingPhoto = true
+                case .files: choosingImageFile = true
+                }
+            }
                 .disabled(pageLoadError != nil)
             Divider()
             HStack(spacing: 0) {
@@ -56,6 +65,7 @@ struct NotebookEditor: View {
                         drawing: drawing,
                         paper: page.paper,
                         backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: page.id),
+                        imageDirectory: store.imageDirectory(notebookID: notebookID),
                         fingerDrawing: fingerDrawing,
                         controller: canvasController,
                         onChange: { changed in drawingChanged(changed, pageID: page.id) },
@@ -125,13 +135,39 @@ struct NotebookEditor: View {
             }
         }
         .sheet(item: $shareFile, onDismiss: { canvasController.focus() }) { item in ShareSheet(urls: item.urls) }
+        .photosPicker(isPresented: $choosingPhoto, selection: $photoSelection, matching: .images, preferredItemEncoding: .compatible)
+        .onChange(of: photoSelection) { _, item in
+            guard let item, let pageID = currentPageID else { return }
+            photoSelection = nil
+            Task { @MainActor in
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        store.errorMessage = "The photo could not be loaded."
+                        return
+                    }
+                    addImage(data, pageID: pageID)
+                } catch { store.errorMessage = error.localizedDescription }
+            }
+        }
+        .fileImporter(isPresented: $choosingImageFile, allowedContentTypes: [.image]) { result in
+            guard let pageID = currentPageID else { return }
+            switch result {
+            case .success(let url):
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do { addImage(try Data(contentsOf: url), pageID: pageID) }
+                catch { store.errorMessage = error.localizedDescription }
+            case .failure(let error):
+                store.errorMessage = error.localizedDescription
+            }
+        }
         .onChange(of: rename) { _, isPresented in
             if !isPresented { canvasController.focus() }
         }
         .alert("Clear this page?", isPresented: $confirmingClear) {
             Button("Cancel", role: .cancel) {}
             Button("Clear page", role: .destructive) { canvasController.clear() }
-        } message: { Text("Removes all handwriting, drawings, text, and shapes. The paper and imported PDF stay in place. You can undo this while the page is open.") }
+        } message: { Text("Removes all handwriting, drawings, text, shapes, and images. The paper and imported PDF stay in place. You can undo this while the page is open.") }
         .alert("Delete this page?", isPresented: $confirmingDelete) {
             Button("Cancel", role: .cancel) {}
             Button("Delete page", role: .destructive) { deleteCurrentPage() }
@@ -177,7 +213,8 @@ struct NotebookEditor: View {
                                                 paper: page?.paper ?? .ruled,
                                                 hasPDFBackground: page?.backgroundFile != nil,
                                                 pen: canvasController.currentInk,
-                                                backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: pageID))
+                                                backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: pageID),
+                                                imageDirectory: store.imageDirectory(notebookID: notebookID))
                 aiChat.send(settings: aiSettings, page: original, info: info,
                             selectedObjectID: canvasController.selectedShape?.id) { changed in
                     guard currentPageID == pageID,
@@ -222,7 +259,7 @@ struct NotebookEditor: View {
         .font(.caption2)
         .imageScale(.small)
         .padding(.horizontal, 16).padding(.vertical, 6)
-        .background(.white.opacity(0.85))
+        .background(Theme.surface.opacity(0.85))
     }
 
     private var pageRail: some View {
@@ -363,6 +400,17 @@ struct NotebookEditor: View {
         switchPage(pages[target].id, entryPosition: direction == .previous ? .bottom : .top)
     }
 
+    /// Copies a picture into the notebook and places it on the page it was chosen for.
+    private func addImage(_ data: Data, pageID: UUID) {
+        guard currentPageID == pageID, pageLoadError == nil else { return }
+        do {
+            let imported = try store.importImage(data, notebookID: notebookID)
+            guard canvasController.addImage(filename: imported.filename, size: imported.size, pageID: pageID) else { return }
+            // Select mode so the new picture can be moved and resized straight away.
+            mode = .shapes
+        } catch { store.errorMessage = error.localizedDescription }
+    }
+
     private func addPage() {
         guard flush() else { return }
         if let id = store.addPage(notebookID: notebookID, paper: page?.paper ?? .ruled) { loadPage(id) }
@@ -394,7 +442,8 @@ struct NotebookEditor: View {
             switch kind {
             case .png:
                 let savedDrawing = try store.drawingForExport(notebookID: notebookID, pageID: page.id)
-                url = try PageRenderer.png(drawing: savedDrawing, paper: page.paper, backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: page.id), shapes: shapes)
+                url = try PageRenderer.png(drawing: savedDrawing, paper: page.paper, backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: page.id), shapes: shapes,
+                                           imageDirectory: store.imageDirectory(notebookID: notebookID))
             case .pdf:
                 url = try PageRenderer.pdf(notebook: notebook, store: store)
             case .backup:
@@ -440,7 +489,8 @@ private struct PagePreview: View {
             if let cached = cache.image(for: key) { image = cached; return }
             let ink = activeDrawing ?? store.drawing(notebookID: notebookID, pageID: page.id)
             let pageShapes = activeShapes ?? (try? store.shapes(notebookID: notebookID, pageID: page.id)) ?? []
-            let rendered = PageRenderer.thumbnail(drawing: ink, paper: page.paper, backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: page.id), shapes: pageShapes)
+            let rendered = PageRenderer.thumbnail(drawing: ink, paper: page.paper, backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: page.id), shapes: pageShapes,
+                                                  imageDirectory: store.imageDirectory(notebookID: notebookID))
             cache.store(rendered, for: key)
             image = rendered
         }

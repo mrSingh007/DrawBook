@@ -18,6 +18,7 @@ struct LibraryView: View {
     @State private var renameTitle = ""
     @State private var deleteID: UUID?
     @State private var shareFile: ShareFile?
+    @AppStorage(AppearanceMode.preferenceKey) private var appearance: AppearanceMode = .system
 
     private var filteredNotebooks: [Notebook] {
         store.notebooks.filter { notebook in
@@ -54,12 +55,13 @@ struct LibraryView: View {
                             .font(.subheadline.weight(.medium))
                             .padding(13)
                             .foregroundStyle(filter == item ? Theme.accent : Theme.secondary)
-                            .background(filter == item ? Color.white.opacity(0.8) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                            .background(filter == item ? Theme.surface.opacity(0.8) : .clear, in: RoundedRectangle(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 aiConfiguration
+                appearancePicker
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) {
                     Image(systemName: "internaldrive").font(.title2)
@@ -71,7 +73,7 @@ struct LibraryView: View {
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(18)
-                .background(.white.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
+                .background(Theme.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
                 .padding(.bottom, 20)
             }
             .padding(.horizontal, 20)
@@ -178,14 +180,27 @@ struct LibraryView: View {
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(13)
-                .background(.white.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
         }
     }
 
+    private var appearancePicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("APPEARANCE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(Theme.secondary)
+            Picker("Appearance", selection: $appearance) {
+                ForEach(AppearanceMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
     private var aiSettingsSummary: String {
         if !aiSettings.isConfigured { return "Choose an AI provider" }
+        if aiSettings.needsRenewedConsent { return "Confirm Drawing AI again" }
         if !aiSettings.canUseChat { return "Drawing AI is off" }
         return "\(aiSettings.provider.title) · \(aiSettings.model)"
     }
@@ -212,7 +227,7 @@ struct LibraryView: View {
                     if !query.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { query = "" }.labelStyle(.iconOnly) }
                 }
                 .padding(14)
-                .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
 
                 if filteredNotebooks.isEmpty {
                     VStack(spacing: 18) {
@@ -357,7 +372,7 @@ private struct AIConfigurationPage: View {
                         .font(.title2)
                         .foregroundStyle(Theme.accent)
                         .frame(width: 52, height: 52)
-                        .background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+                        .background(Theme.surface.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Drawing AI").font(.system(.title2, design: .serif).weight(.semibold))
@@ -419,7 +434,7 @@ private struct AIConfigurationPage: View {
                     }
                 }
             } footer: {
-                Text("Drawing AI can request an image of the current page, including the paper, any imported PDF, and your handwriting and sketches.")
+                Text("Drawing AI can request an image of the current page as you see it, with everything on it: handwriting, drawings, text, photos, and imported PDFs.")
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { activationBar }
@@ -476,6 +491,11 @@ private struct AIConfigurationPage: View {
             } else if settings.canUseChat {
                 Label("Changes ready to review", systemImage: "slider.horizontal.3")
                 Text("Currently active with \(settings.provider.title).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if settings.needsRenewedConsent && provider == settings.provider {
+                Label("Confirm Drawing AI again", systemImage: "exclamationmark.circle")
+                Text("DrawBook can now also share images you added. Review what is shared and tap Activate.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -542,9 +562,9 @@ private struct AIConfigurationPage: View {
 
     private func sharingNotice(for scope: AISharingScope) -> String {
         let provider = scope.provider
-        var notice = "\(provider.title) receives your prompt, recent chat, and a summary of the current page. The AI can read page drawings, typed text, and recognized handwriting."
+        var notice = "\(provider.title) receives your prompt, recent chat, and a summary of the current page. The AI can read the page’s content: drawings, typed text, recognized handwriting, and where images are placed."
         if scope.imageInput {
-            notice += "\n\nPage images are on. The AI can receive an image of the page, including any imported PDF background."
+            notice += "\n\nPage images are on. The AI can receive an image of the current page as you see it, with everything on it, including photos and imported PDFs."
         } else {
             notice += "\n\nPage images are off."
         }
@@ -660,18 +680,23 @@ struct HelpSheet: View {
                     Link(destination: URL(string: "https://kevin-damiani.de/en/#privacy-drawbook")!) {
                         Label("Privacy Policy", systemImage: "hand.raised")
                     }
-                    Text("Drawing AI requires your permission in AI configuration. When you send a message, DrawBook shares your prompt, recent conversation, and a summary of the current page with your chosen AI provider. If the AI reads the page, DrawBook also shares typed text, shapes, handwriting recognized on your iPad, and simplified stroke data.")
-                    Text("If Send Page as Image to AI is on, the AI can also request an image of the page with your handwriting, sketches, and any imported PDF background. Your provider’s data handling and retention policies apply. You can withdraw permission in AI configuration.")
+                    Text("Drawing AI requires your permission in AI configuration. When you send a message, DrawBook shares your prompt, recent conversation, and a summary of the current page with your chosen AI provider. If the AI reads the page, DrawBook also shares its content: typed text, shapes, the position and size of images, handwriting recognized on your iPad, and simplified stroke data.")
+                    Text("If Send Page as Image to AI is on, the AI can also request an image of the current page as you see it, with everything on it, including photos and imported PDFs. Your provider’s data handling and retention policies apply. You can withdraw permission in AI configuration.")
                 }
                 Section("Make yourself at home") {
                     Label("Handwrite, sketch, and annotate PDFs.", systemImage: "pencil.tip")
                     Label("Choose an illustrated pen nib for ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, or crayon. Reed pen is available on iPadOS 26 or later. Tap the color circle or size button to adjust the selected tool.", systemImage: "paintpalette")
                     Label("Pinch to zoom. Drag to move the page.", systemImage: "hand.draw")
+                    Label("Choose Default, Dark, or Light under Appearance in the library sidebar. Pages stay white paper in every appearance.", systemImage: "circle.lefthalf.filled")
                 }
                 Section("Shapes") {
                     Text("Tap the Shapes tool to open its popup and add a rectangle, ellipse, triangle, line, or arrow. Tap a shape to select it, drag its body to move it, and drag the blue corner handle to resize it.")
                     Text("The color circle and size button style the selected shape. Tap the trash button to delete it. Open the Shapes popup to change type, fill, and rotation or duplicate it. Choose Eraser and adjust its diameter with the size button to rub out parts of ink or shapes. Erasing can be undone while the page is open and stays saved in notebook backups.")
                     Text("Shapes respond to both the pencil and a finger. In Pencil mode, a finger drag that starts on a shape moves or resizes it; a drag anywhere else moves the page.")
+                }
+                Section("Images") {
+                    Text("Tap Add Image to place a picture from Photos or Files on the page. Images sit beneath your ink, so you can write and draw on them, and the eraser leaves them untouched.")
+                    Text("In Shapes mode, tap an image to select it. Drag it to move it, or drag the blue corner to resize it while keeping its proportions. Open the Shapes popup to rotate, duplicate, or delete it.")
                 }
                 Section("Temporary red laser") {
                     Text("Choose Laser to point or draw a glowing red trail. It fades and disappears three seconds after you lift the pen. Laser marks are never saved, included in backups, or added to PNG/PDF exports.")

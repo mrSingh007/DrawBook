@@ -403,6 +403,34 @@ final class AIClientTests: XCTestCase {
         XCTAssertEqual(AIClient.trimmedHistory(history).flatMap(\.images), [])
     }
 
+    @MainActor
+    func testPermissionFromBeforeImageImportMustBeRenewed() throws {
+        // Page images now include photos and page state includes image positions; the
+        // earlier permission text mentioned neither, so it must not cover them.
+        let suite = "DrawBookConsentTests-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let provider = AIProvider.openRouter
+        let scope: [String: Any] = ["model": provider.defaultModel, "imageInput": false]
+        defaults.set(provider.rawValue, forKey: "drawingAIProvider")
+        defaults.set(scope, forKey: provider.rawValue + "SharingConsentV1")
+        let updated = AISettings(defaults: defaults)
+        XCTAssertNil(updated.sharingConsent)
+        XCTAssertTrue(updated.needsRenewedConsent, "The library must explain why Drawing AI is off after the update")
+
+        // Withdrawing permission also clears the earlier consent, so the reminder goes away.
+        updated.deactivate()
+        XCTAssertFalse(updated.needsRenewedConsent)
+        XCTAssertNil(defaults.object(forKey: provider.rawValue + "SharingConsentV1"))
+        XCTAssertFalse(AISettings(defaults: defaults).needsRenewedConsent)
+
+        defaults.set(scope, forKey: provider.rawValue + "SharingConsentV2")
+        let renewed = AISettings(defaults: defaults)
+        XCTAssertEqual(renewed.sharingConsent,
+                       AISharingScope(provider: provider, model: provider.defaultModel, imageInput: false))
+        XCTAssertFalse(renewed.needsRenewedConsent)
+    }
+
     private static func body(_ request: URLRequest) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
     }
