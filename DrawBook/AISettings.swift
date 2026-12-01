@@ -64,7 +64,9 @@ enum AIProvider: String, CaseIterable, Identifiable {
 
     fileprivate var imageInputPreference: String { rawValue + "ImageInput" }
 
-    fileprivate var sharingConsentPreference: String { rawValue + "SharingConsentV1" }
+    /// Bump the version whenever what Drawing AI shares changes, so earlier permission no longer applies.
+    /// V2: page images include photos, and page state includes image positions.
+    fileprivate var sharingConsentPreference: String { rawValue + "SharingConsentV2" }
 
     fileprivate var keychainAccount: String {
         switch self {

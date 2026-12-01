@@ -403,6 +403,24 @@ final class AIClientTests: XCTestCase {
         XCTAssertEqual(AIClient.trimmedHistory(history).flatMap(\.images), [])
     }
 
+    @MainActor
+    func testPermissionFromBeforeImageImportMustBeRenewed() throws {
+        // Page images now include photos and page state includes image positions; the
+        // earlier permission text mentioned neither, so it must not cover them.
+        let suite = "DrawBookConsentTests-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let provider = AIProvider.openRouter
+        let scope: [String: Any] = ["model": provider.defaultModel, "imageInput": false]
+        defaults.set(provider.rawValue, forKey: "drawingAIProvider")
+        defaults.set(scope, forKey: provider.rawValue + "SharingConsentV1")
+        XCTAssertNil(AISettings(defaults: defaults).sharingConsent)
+
+        defaults.set(scope, forKey: provider.rawValue + "SharingConsentV2")
+        XCTAssertEqual(AISettings(defaults: defaults).sharingConsent,
+                       AISharingScope(provider: provider, model: provider.defaultModel, imageInput: false))
+    }
+
     private static func body(_ request: URLRequest) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
     }
