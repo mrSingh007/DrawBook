@@ -7,7 +7,7 @@ enum ShapeRenderer {
         let frame = shape.frame.standardized
         let path: UIBezierPath
         switch shape.kind {
-        case .rectangle, .text:
+        case .rectangle, .text, .image:
             path = UIBezierPath(rect: frame)
         case .path:
             path = UIBezierPath()
@@ -99,6 +99,55 @@ enum ShapeRenderer {
         ], context: nil)
     }
 
+    /// Decoded pictures by file URL. Redrawing during drags must not reread the disk.
+    private static let imageCache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 192 * 1_024 * 1_024
+        return cache
+    }()
+
+    static func cachedImage(named filename: String?, in directory: URL?) -> UIImage? {
+        guard let filename, NoteShape.isValidImageFilename(filename), let directory else { return nil }
+        let url = directory.appendingPathComponent(filename) as NSURL
+        if let cached = imageCache.object(forKey: url) { return cached }
+        guard let path = url.path, let loaded = UIImage(contentsOfFile: path) else { return nil }
+        let image = loaded.preparingForDisplay() ?? loaded
+        let pixels = image.size.width * image.size.height * image.scale * image.scale
+        imageCache.setObject(image, forKey: url, cost: Int(pixels * 4))
+        return image
+    }
+
+    /// Images form their own layer beneath ink and other objects, so handwriting
+    /// stays visible on top of an imported picture. A missing file shows a placeholder.
+    static func drawImages(_ shapes: [NoteShape], in context: CGContext, directory: URL?) {
+        let images = shapes.filter { $0.kind == .image }
+        guard !images.isEmpty else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: PageRenderer.pageBounds)
+        UIGraphicsPushContext(context)
+        defer { UIGraphicsPopContext() }
+        for shape in images {
+            let frame = shape.frame.standardized
+            context.saveGState()
+            context.concatenate(rotation(for: shape))
+            if let image = cachedImage(named: shape.imageFile, in: directory) {
+                image.draw(in: frame)
+            } else {
+                context.setFillColor(UIColor(white: 0.93, alpha: 1).cgColor)
+                context.fill(frame)
+                context.setStrokeColor(UIColor(white: 0.75, alpha: 1).cgColor)
+                context.setLineWidth(1)
+                context.stroke(frame.insetBy(dx: 0.5, dy: 0.5))
+                let side = min(48, frame.width * 0.5, frame.height * 0.5)
+                if side > 4, let symbol = UIImage(systemName: "photo")?.withTintColor(UIColor(white: 0.6, alpha: 1), renderingMode: .alwaysOriginal) {
+                    symbol.draw(in: CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side))
+                }
+            }
+            context.restoreGState()
+        }
+    }
+
     /// Converts normalized mask coordinates into the current, rotated page space.
     private static func maskTransform(for shape: NoteShape) -> CGAffineTransform {
         let frame = shape.frame.standardized
@@ -122,17 +171,18 @@ enum ShapeRenderer {
     private static func paintedPath(for shape: NoteShape) -> CGPath {
         let path = path(for: shape).cgPath
         var painted = path
-        if shape.kind != .text {
+        if shape.kind != .text && shape.kind != .image {
             let stroke = path.copy(strokingWithWidth: shape.lineWidth, lineCap: .round, lineJoin: .round, miterLimit: 10)
             painted = shape.fillsPath ? stroke.union(path) : stroke
         }
+        guard shape.kind != .image else { return painted }
         for mask in shape.erasureMasks { painted = painted.subtracting(maskPath(mask, shape: shape)) }
         return painted
     }
 
     static func hitTest(_ point: CGPoint, shape: NoteShape, tolerance: CGFloat) -> Bool {
         // Selecting through a hole should reach the object underneath it.
-        guard !shape.erasureMasks.contains(where: { maskPath($0, shape: shape).contains(point) }) else { return false }
+        guard shape.kind == .image || !shape.erasureMasks.contains(where: { maskPath($0, shape: shape).contains(point) }) else { return false }
         let painted = paintedPath(for: shape)
         if painted.contains(point) { return true }
         guard tolerance > 0 else { return false }
@@ -155,6 +205,8 @@ enum ShapeRenderer {
         /// Keep those subpaths separate when persisting them: joining their
         /// vertices would erase shortcuts across bends in a fast swipe.
         mutating func erasing(_ shape: NoteShape, footprint: CGPath) -> NoteShape {
+            // Rubbing out notes written over a picture must leave the picture intact.
+            guard shape.kind != .image else { return shape }
             let footprintBounds = footprint.boundingBoxOfPath
             guard !footprintBounds.isNull, !footprintBounds.isInfinite else { return shape }
             var entry: Entry
@@ -239,7 +291,8 @@ enum ShapeRenderer {
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: PageRenderer.pageBounds)
-        for shape in shapes {
+        // Images are drawn by drawImages, below the ink layer.
+        for shape in shapes where shape.kind != .image {
             context.saveGState()
             if shape.kind != .text, let remaining = erasureSession?.remainingPath(for: shape) {
                 // During a rubber gesture, reuse the already-cut geometry rather
