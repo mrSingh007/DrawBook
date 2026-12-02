@@ -22,7 +22,7 @@ Native iPad simulator screenshots with fictional sample notebooks.
 - Adjust each pen's color and width; erase with a variable-size rubber; use lasso and ruler.
 - Add editable rectangles, ellipses, triangles, lines, and arrows. Move, resize, rotate, fill, duplicate, and partially erase shapes.
 - Use **Add Text** for typed labels and multiline notes. Select a text box in Shapes mode to edit its contents, color, or font size.
-- Use **Add Image** to place a picture from Photos or Files on a page. Images sit beneath your ink so you can write on them. In Shapes mode you can move, resize (proportions are kept), rotate, duplicate, or delete them. The eraser leaves images untouched.
+- Use **Add Image** to place a picture from Photos or Files on a page. Images sit beneath your ink so you can write on them. In Shapes mode you can move, resize (proportions are kept), rotate, duplicate, or delete them. In Pencil mode, tap an image to select it before dragging it with a finger; a finger on an unselected image, or on a selected one that fills the page, moves the page instead. The eraser leaves images untouched.
 - Use optional **Drawing AI** to read handwriting, add sketches or text, and edit the current page.
 - Point with a temporary red laser that disappears after three seconds and never enters saved notes or exports.
 - Undo and redo on the current page, pinch to zoom, and drag to move the page (one finger in Pencil mode, two with Touch drawing). Drag beyond a page edge to turn pages.

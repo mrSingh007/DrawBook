@@ -40,12 +40,14 @@ Version 1.0.1 (5) fixes moving and resizing shapes with a finger while Touch dra
 
 ## Version 1.1
 
-Version 1.1 (6) adds Default, Dark, and Light appearance (#6) and image import (#7). Checked on 1 December 2026:
+Version 1.1 (7) adds Default, Dark, and Light appearance (#6) and image import (#7). Checked on 1 and 2 December 2026:
 
 - In dark mode, PencilKit rendered black ink as white in PNG and PDF exports, page thumbnails, and AI page images once the light-only lock was gone. Rendering now uses light traits; a regression test covers all four outputs. Version 1.0.1 was not affected.
 - Drawing AI permission moved to a new version. After the update the chat stays off, and the library shows Confirm Drawing AI again until the user reviews the updated notice, which mentions images, and taps Activate.
 - Backup restore accepts only single JPEG or PNG images up to 2048 pixels on the longest side.
 - 131 regression cases passed on the iPad (A16) simulator with iPadOS 27.2 in dark mode, including restoring a backup with a transparent PNG picture.
+- In Shapes mode with Touch drawing off, a finger on an unselected picture now moves the page instead of the picture, and so does a finger on a selected picture that fills the page, which can't move anyway; its corner still resizes it. A drag inside the box of a selected shape, line, path, or text box above a picture moves it instead of the picture beneath, while a tap there still selects the picture. A regression test covers these rules and fails with each one reverted. XCUITest in dark mode: a finger drag on an unselected photo scrolled the page where 1.1 (6) moved the photo, and a tap on the photo followed by a finger drag moved it.
+- Pen nibs get a light outline and color swatches a ring on the dark toolbar, and the toolbar popovers have an opaque background, so they stay readable over photos. Compared on screenshots of 1.1 (6) and 1.1 (7) in Dark and Light.
 - XCUITest on the same simulator in dark mode, with the app set to Dark and to Light: library, editor, page thumbnails, adding a photo from the Photo Library without a permission prompt, the photo beneath ink, and rotating it from the Shapes popup. With permission from 1.0.1 and a saved key, the library and AI configuration show Confirm Drawing AI again in light and dark appearance.
 
 ## Remaining hardware checks

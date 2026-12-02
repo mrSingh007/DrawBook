@@ -300,7 +300,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         canvas.panGestureRecognizer.addTarget(self, action: #selector(pagePanned(_:)))
         canvas.blocksPagePan = { [weak self] in self?.fingerHoldsShape ?? false }
         canvas.accessibilityLabel = "Notebook drawing page"
-        canvas.accessibilityHint = "Use the selected tool. Pinch to zoom. Drag with a finger in Pencil mode, or two fingers with Touch drawing, to move the page. Drag past the bottom or top edge to change pages. In Shapes mode, drag a shape to move it or its corner handle to resize it."
+        canvas.accessibilityHint = "Use the selected tool. Pinch to zoom. Drag with a finger in Pencil mode, or two fingers with Touch drawing, to move the page. Drag past the bottom or top edge to change pages. In Shapes mode, drag a shape to move it or its corner handle to resize it. In Pencil mode, tap a picture before moving it with a finger."
     }
     /// Swaps in a brand-new PencilKit canvas showing `drawing`. PencilKit caches rendered
     /// tiles per canvas and, after a programmatic replacement (Clear page, AI edits, or
@@ -373,7 +373,8 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         let allInputs = touchTypes([.direct, .pencil, .indirectPointer])
         let inputTypes = fingerDrawing ? allInputs : touchTypes([.pencil])
         // Shapes always respond to a finger. In Pencil mode `shouldReceive` limits finger
-        // drags to those that start on a shape, so a drag anywhere else still moves the page.
+        // drags to those that start on a shape or a selected picture (see `holdsShape`),
+        // so a drag anywhere else still moves the page.
         let editTypes = mode == .shapes ? allInputs : inputTypes
         set(editPan, \.allowedTouchTypes, editTypes)
         set(editTap, \.allowedTouchTypes, editTypes)
@@ -721,18 +722,22 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         return CGRect(x: min(max(frame.origin.x, 0), PageRenderer.pageSize.width - width),
                       y: min(max(frame.origin.y, 0), PageRenderer.pageSize.height - height), width: width, height: height)
     }
-    private func shape(at point: CGPoint) -> NoteShape? {
-        // Pictures are drawn beneath every other object, so those are hit first.
-        let ordered = shapes.reversed().filter { $0.kind != .image } + shapes.reversed().filter { $0.kind == .image }
-        for shape in ordered {
-            if ShapeRenderer.hitTest(point, shape: shape, tolerance: 9 / canvas.zoomScale) { return shape }
+    /// `forDrag` lets a selected shape, line, path, or text box win by its dashed box, even over
+    /// a picture beneath it, so it can always be dragged; a tap still picks the picture under the box.
+    private func shape(at point: CGPoint, forDrag: Bool = false) -> NoteShape? {
+        func hits(_ shape: NoteShape) -> Bool {
+            ShapeRenderer.hitTest(point, shape: shape, tolerance: 9 / canvas.zoomScale)
         }
-        // Nothing painted here. An outline shape is still grabbed by its empty middle;
-        // the selected one wins so it can always be dragged by its dashed box.
+        // Pictures are drawn beneath every other object, so those are hit first.
+        if let painted = shapes.last(where: { $0.kind != .image && hits($0) }) { return painted }
         func encloses(_ shape: NoteShape) -> Bool {
             let enclosed = shape.kind == .rectangle || shape.kind == .ellipse || shape.kind == .triangle
             return (enclosed || shape.id == selectedID) && selectionBounds(shape).contains(point)
         }
+        if forDrag, let selected = selectedShape, selected.kind != .image, encloses(selected) { return selected }
+        if let picture = shapes.last(where: { $0.kind == .image && hits($0) }) { return picture }
+        // Nothing painted here. An outline shape is still grabbed by its empty middle;
+        // the selected one wins so it can always be dragged by its dashed box.
         if let selected = selectedShape, encloses(selected) { return selected }
         return shapes.last(where: encloses)
     }
@@ -748,12 +753,14 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     @objc private func editTapped(_ gesture: UITapGestureRecognizer) {
         let point = documentPoint(gesture.location(in: self))
         guard PageRenderer.pageBounds.contains(point) else { return }
-        if mode == .shapes { select(shape(at: point)?.id) }
+        if mode == .shapes { selectObject(at: point) }
         else if mode == .laser {
             beginLaser(at: point)
             endLaser()
         }
     }
+    /// What a tap in Shapes mode selects.
+    func selectObject(at point: CGPoint) { select(shape(at: point)?.id) }
     @objc private func editDragged(_ gesture: UIPanGestureRecognizer) {
         let point = documentPoint(gesture.location(in: self))
         if mode == .laser { trackLaserDrag(gesture.state, at: point) }
@@ -778,7 +785,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
             let start = editTouchStart ?? point
             editTouchStart = nil
             if let selected = selectedShape, isResizeHandle(start, shape: selected) { gestureIsResize = true }
-            else { select((shape(at: start) ?? shape(at: point))?.id); gestureIsResize = false }
+            else { select((shape(at: start, forDrag: true) ?? shape(at: point, forDrag: true))?.id); gestureIsResize = false }
             guard selectedID != nil else { return }
             gestureStartPoint = start
             gestureStartShapes = shapes
@@ -836,7 +843,15 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         return fingerHoldsShape
     }
     func holdsShape(at point: CGPoint) -> Bool {
-        selectedShape.map { isResizeHandle(point, shape: $0) } == true || shape(at: point) != nil
+        if selectedShape.map({ isResizeHandle(point, shape: $0) }) == true { return true }
+        guard let shape = shape(at: point, forDrag: true) else { return false }
+        guard shape.kind == .image else { return true }
+        // A picture can fill the page and would leave no place to scroll, so a finger
+        // moves it only after a tap has selected it, and never once it fills the page,
+        // where it can't move anyway.
+        let fillsPage = shape.frame.width >= PageRenderer.pageSize.width - 0.5
+            && shape.frame.height >= PageRenderer.pageSize.height - 0.5
+        return shape.id == selectedID && !fillsPage
     }
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === eraserGesture {
