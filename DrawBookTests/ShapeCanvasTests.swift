@@ -622,6 +622,55 @@ final class ShapeCanvasTests: XCTestCase {
         host.setShapes([shape, outline])
         XCTAssertTrue(host.holdsShape(at: CGPoint(x: 390, y: 665)), "An outline shape can be dragged by its empty middle")
         XCTAssertFalse(host.holdsShape(at: CGPoint(x: 400, y: 400)), "A finger away from shapes still moves the page")
+
+        // A finger on a picture scrolls the page until a tap has selected the picture.
+        let onPicture = CGPoint(x: 400, y: 400)
+        let photo = NoteShape(kind: .image, frame: CGRect(x: 300, y: 300, width: 300, height: 200), imageFile: "image-\(UUID().uuidString).jpg")
+        host.setShapes([photo, shape])
+        XCTAssertFalse(host.holdsShape(at: onPicture), "A finger on an unselected picture moves the page")
+        let cover = NoteShape(kind: .rectangle, frame: CGRect(x: 350, y: 350, width: 100, height: 100), filled: true)
+        host.setShapes([photo, cover])
+        XCTAssertTrue(host.holdsShape(at: onPicture), "Shapes above the picture still move with a finger")
+        host.selectObject(at: onPicture)
+        XCTAssertEqual(host.selectedShape?.id, cover.id, "A tap picks the shape above the picture")
+        host.setShapes([photo, shape])
+        host.selectObject(at: onPicture)
+        XCTAssertEqual(host.selectedShape?.id, photo.id)
+        XCTAssertTrue(host.holdsShape(at: onPicture), "A selected picture moves with a finger")
+        let upper = NoteShape(kind: .image, frame: CGRect(x: 380, y: 380, width: 100, height: 80), imageFile: "image-\(UUID().uuidString).jpg")
+        host.setShapes([photo, upper])
+        host.selectObject(at: CGPoint(x: 320, y: 320))
+        XCTAssertEqual(host.selectedShape?.id, photo.id)
+        XCTAssertFalse(host.holdsShape(at: CGPoint(x: 420, y: 420)), "A finger on an unselected picture above the selected one moves the page")
+
+        // A tap on a picture selects it even inside the box of a selected outline above it.
+        let picture = NoteShape(kind: .image, frame: PageRenderer.pageBounds, imageFile: "image-\(UUID().uuidString).jpg")
+        host.setShapes([picture, outline])
+        host.selectObject(at: CGPoint(x: 300, y: 665))
+        XCTAssertEqual(host.selectedShape?.id, outline.id)
+        host.selectObject(at: CGPoint(x: 390, y: 665))
+        XCTAssertEqual(host.selectedShape?.id, picture.id, "A tap picks the picture beneath the selected outline's box")
+
+        // A drag that starts inside a selected outline's box moves the outline, not the picture beneath.
+        host.selectObject(at: CGPoint(x: 300, y: 665))
+        XCTAssertEqual(host.selectedShape?.id, outline.id)
+        XCTAssertTrue(host.holdsShape(at: CGPoint(x: 390, y: 665)), "The selected outline wins over the picture beneath")
+        let inBox = CGPoint(x: 390, y: 665)
+        host.editTouchStart = inBox
+        host.trackShapeDrag(.began, at: inBox)
+        host.trackShapeDrag(.changed, at: CGPoint(x: 410, y: 645))
+        host.trackShapeDrag(.ended, at: CGPoint(x: 410, y: 645))
+        XCTAssertEqual(host.selectedShape?.id, outline.id, "Dragging inside the box keeps the outline selected")
+        XCTAssertEqual(host.shapes.first { $0.id == outline.id }?.frame.origin, CGPoint(x: 320, y: 580), "The outline moved")
+        XCTAssertEqual(host.shapes.first { $0.id == picture.id }?.frame, picture.frame, "The picture beneath stayed")
+
+        // A picture that fills the page can't move, so even when selected a finger scrolls; its corner still resizes.
+        host.setShapes([picture])
+        XCTAssertFalse(host.holdsShape(at: onPicture), "A finger on an unselected page-filling picture moves the page")
+        host.selectObject(at: onPicture)
+        XCTAssertEqual(host.selectedShape?.id, picture.id)
+        XCTAssertFalse(host.holdsShape(at: onPicture), "A selected page-filling picture lets the page scroll")
+        XCTAssertTrue(host.holdsShape(at: CGPoint(x: picture.frame.maxX - 5, y: picture.frame.maxY - 5)))
         host.configure(mode: .laser, fingerDrawing: false)
         XCTAssertEqual(pan?.allowedTouchTypes.contains(finger), false, "The laser keeps following the pencil setting")
     }

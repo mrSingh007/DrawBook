@@ -9,6 +9,8 @@ enum Theme {
     static let sidebar = adaptive(light: (0.92, 0.93, 0.89), dark: (0.13, 0.15, 0.14))
     /// Raised chrome such as cards, search fields, and toolbars.
     static let surface = adaptive(light: (1, 1, 1), dark: (0.19, 0.21, 0.20))
+    /// Outlines color swatches so black stays visible on dark chrome and white on light chrome.
+    static let swatchRing = adaptive(light: (0.62, 0.64, 0.61), dark: (0.55, 0.58, 0.55))
     /// The desk behind the paper on the drawing canvas. Pages themselves stay white.
     static let desk = UIColor(dynamic: (0.91, 0.92, 0.90), dark: (0.06, 0.07, 0.06))
 

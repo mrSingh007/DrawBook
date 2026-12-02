@@ -696,7 +696,7 @@ struct HelpSheet: View {
                 }
                 Section("Images") {
                     Text("Tap Add Image to place a picture from Photos or Files on the page. Images sit beneath your ink, so you can write and draw on them, and the eraser leaves them untouched.")
-                    Text("In Shapes mode, tap an image to select it. Drag it to move it, or drag the blue corner to resize it while keeping its proportions. Open the Shapes popup to rotate, duplicate, or delete it.")
+                    Text("In Shapes mode, tap an image to select it. Drag it to move it, or drag the blue corner to resize it while keeping its proportions. Open the Shapes popup to rotate, duplicate, or delete it. In Pencil mode, a finger on an image that isn't selected, or on one that fills the page, moves the page instead.")
                 }
                 Section("Temporary red laser") {
                     Text("Choose Laser to point or draw a glowing red trail. It fades and disappears three seconds after you lift the pen. Laser marks are never saved, included in backups, or added to PNG/PDF exports.")

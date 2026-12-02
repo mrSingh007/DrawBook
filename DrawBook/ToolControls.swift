@@ -59,6 +59,7 @@ struct ToolControls: View {
                     .popover(isPresented: $showingShapes, arrowEdge: .top) {
                         shapeOptions.padding(18).frame(width: 310)
                             .presentationCompactAdaptation(.popover)
+                            .presentationBackground(Theme.surface)
                     }
                     toolButton("Add Text", symbol: "text.badge.plus", selected: false) {
                         mode = .shapes
@@ -106,7 +107,7 @@ struct ToolControls: View {
                 } else {
                     Button { showingColor.toggle() } label: {
                         Circle().fill(activeColor.wrappedValue)
-                            .overlay { Circle().stroke(Theme.secondary.opacity(0.35), lineWidth: 1) }
+                            .overlay { Circle().stroke(Theme.swatchRing, lineWidth: 1) }
                             .frame(width: 25, height: 25).frame(width: 36, height: 44)
                     }
                     .accessibilityLabel(colorTitle)
@@ -114,6 +115,7 @@ struct ToolControls: View {
                     .popover(isPresented: $showingColor, arrowEdge: .top) {
                         colorOptions.padding(18).frame(width: 280)
                             .presentationCompactAdaptation(.popover)
+                            .presentationBackground(Theme.surface)
                     }
                 }
                 Button { showingSize.toggle() } label: {
@@ -132,6 +134,7 @@ struct ToolControls: View {
                 .popover(isPresented: $showingSize, arrowEdge: .top) {
                     sizeOptions.padding(18).frame(width: 280)
                         .presentationCompactAdaptation(.popover)
+                        .presentationBackground(Theme.surface)
                 }
             }
             .fixedSize()
@@ -288,7 +291,7 @@ struct ToolControls: View {
                         showingColor = false
                     } label: {
                         Circle().fill(item.element.1)
-                            .overlay { Circle().stroke(Theme.secondary.opacity(0.3), lineWidth: 1) }
+                            .overlay { Circle().stroke(Theme.swatchRing, lineWidth: 1) }
                             .frame(width: 30, height: 30).frame(height: 36)
                     }
                     .buttonStyle(.plain).accessibilityLabel(item.element.0)
@@ -344,7 +347,7 @@ struct ToolControls: View {
                     showingShapes = false
                 }
             }
-            Text("Drag an object to move it. Drag its blue corner to resize.")
+            Text("Drag an object to move it. Drag its blue corner to resize. In Pencil mode, tap a picture before moving it with a finger.")
                 .font(.caption).foregroundStyle(Theme.secondary)
         }
     }
@@ -522,12 +525,15 @@ struct ToolControls: View {
 
     /// Small, distinct nib silhouettes make the material visible before selecting it.
     private struct BrushNib: View {
+        @Environment(\.colorScheme) private var colorScheme
         var brush: Brush
         var color: Color
 
         var body: some View {
+            // The nibs' dark bodies vanish on the dark toolbar without a light outline.
+            // Detail lines sit on the nib's own fill and stay dark.
+            let outline = Color(white: colorScheme == .dark ? 0.78 : 0.20)
             Canvas { context, _ in
-                let outline = Color(white: 0.20)
                 func polygon(_ points: [CGPoint], fill: Color) {
                     var path = Path()
                     path.addLines(points)
