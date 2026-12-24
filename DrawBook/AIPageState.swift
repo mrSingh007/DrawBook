@@ -109,6 +109,8 @@ final class AIPageState {
         var count = 1
         var paper: PaperStyle = .ruled
         var hasPDFBackground = false
+        /// The user sees the page as dark paper with lightness flipped; its data stays as for white paper.
+        var shownDark = false
         /// The brush selected in the toolbar; new ink and handwriting default to it.
         var pen = PKInkingTool(.pen, color: .black, width: 3)
         /// The imported PDF page, drawn behind page images.
@@ -226,6 +228,9 @@ final class AIPageState {
             "objects": .object(JSONObject(objects.map { ($0.key, .object($0.encoded)) })),
             "ink": .object(inkMap)
         ]
+        if info.shownDark {
+            document["display"] = .string("The user sees dark paper: black shows as white, white as black, dark colors as light ones; hues stay. Colors here are for white paper, so use #000000 for what the user calls white and #FFFFFF for black.")
+        }
         if omitted > 0 {
             document["notes"] = .string("Points omitted for \(omitted) strokes (handwriting is described by text). Call get_page_state with include_points \"all\" to see them.")
         }
@@ -1126,6 +1131,7 @@ extension AIPageState {
       path {kind,points:[[x,y],…] (2-101 points),closed,filled,color,lineWidth} for custom drawings.
       image {kind,x,y,width,height,rotation}: a picture the user added, drawn beneath ink and other objects. You can move, resize, rotate, or remove one, but not add one.
       rotation is clockwise degrees about the frame center; colors are #RRGGBB.
+    - display: present only if the user sees the page on dark paper. It explains how to translate colors; page images still show white paper.
     - ink: freehand strokes {brush,color,width,bounds,points}. brush is pen, monoline, marker (highlighter), fountainPen, pencil, watercolor, crayon, or reed. A partly erased stroke has "paths" instead of "points". Replace bounds to move or resize, points to reshape, or color, brush, width to restyle.
 
     Editing with apply_patch:

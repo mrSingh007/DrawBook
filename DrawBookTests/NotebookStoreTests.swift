@@ -304,9 +304,38 @@ final class PageRendererTests: XCTestCase {
     }
 
     @MainActor
+    func testDarkPageShowsBlackAsWhiteAndPickedColorsRoundTrip() throws {
+        let shapes = [NoteShape(kind: .rectangle, frame: CGRect(x: 400, y: 600, width: 200, height: 200), filled: true),
+                      NoteShape(kind: .text, frame: CGRect(x: 60, y: 600, width: 300, height: 200), text: "Dark", fontSize: 100)]
+        let ink = redDrawing(color: .black)
+        let dark = try colorCounts(PageRenderer.thumbnail(drawing: ink, paper: .blank, backgroundURL: nil, shapes: shapes, dark: true))
+        let light = try colorCounts(PageRenderer.thumbnail(drawing: ink, paper: .blank, backgroundURL: nil, shapes: shapes))
+        XCTAssertGreaterThan(light.white, light.dark, "A white page stays white paper with dark marks")
+        XCTAssertGreaterThan(dark.dark, dark.white, "A dark page is dark paper with light marks")
+        XCTAssertGreaterThan(dark.white, 5_000, "Black shapes, text, and ink show as white")
+
+        for color in [UIColor.black, .white, .red, UIColor(red: 0.2, green: 0.4, blue: 0.7, alpha: 0.5)] {
+            for isDark in [true, false] {
+                let stored = PageAppearance.stored(color, dark: isDark)
+                let shown = RGBAColor(uiColor: PageAppearance.shown(stored, dark: isDark))
+                let picked = RGBAColor(uiColor: color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
+                XCTAssertEqual(shown.red, picked.red, accuracy: 0.01)
+                XCTAssertEqual(shown.green, picked.green, accuracy: 0.01)
+                XCTAssertEqual(shown.blue, picked.blue, accuracy: 0.01)
+                XCTAssertEqual(shown.alpha, picked.alpha, accuracy: 0.01)
+            }
+        }
+        XCTAssertEqual(RGBAColor(uiColor: PageAppearance.stored(.white, dark: true)), .black)
+        XCTAssertTrue(PageAppearance.isDark(enabled: true, colorScheme: .dark, hasPDFBackground: false))
+        XCTAssertFalse(PageAppearance.isDark(enabled: true, colorScheme: .dark, hasPDFBackground: true), "Imported PDFs keep their colors")
+        XCTAssertFalse(PageAppearance.isDark(enabled: true, colorScheme: .light, hasPDFBackground: false))
+        XCTAssertFalse(PageAppearance.isDark(enabled: false, colorScheme: .dark, hasPDFBackground: false))
+    }
+
+    @MainActor
     func testInkKeepsItsColorWhileTheIPadIsInDarkMode() throws {
         // Outside view drawing, the current traits follow the iPad's appearance, and PencilKit
-        // renders black ink as white in dark mode. Pages are white paper in every theme.
+        // renders black ink as white in dark mode. Exports are white paper in every theme.
         let folder = testFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = NotebookStore(rootURL: folder)

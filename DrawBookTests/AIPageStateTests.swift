@@ -138,6 +138,17 @@ final class AIPageStateTests: XCTestCase {
         XCTAssertEqual(state.revision, 0)
     }
 
+    func testDarkPageTellsTheModelHowColorsAreShown() {
+        var info = AIPageState.PageInfo()
+        func display() -> JSONValue? {
+            AIPageState(content: AIPageContent(drawing: PKDrawing(), shapes: []), handwriting: [],
+                        info: info, keys: AIPageKeys(), selectedShapeID: nil).document()["display"]
+        }
+        XCTAssertNil(display())
+        info.shownDark = true
+        XCTAssertEqual(display()?.stringValue?.contains("#000000 for what the user calls white"), true)
+    }
+
     func testWritesHandwritingWithTheCurrentPen() throws {
         var info = AIPageState.PageInfo()
         info.pen = PKInkingTool(.pencil, color: .blue, width: 4)

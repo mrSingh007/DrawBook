@@ -73,7 +73,7 @@ enum ShapeRenderer {
     }
 
     static func textHeight(_ text: String, width: CGFloat, fontSize: Double) -> CGFloat {
-        guard width.isFinite, width > 0, (6...144).contains(fontSize) else { return 0 }
+        guard width.isFinite, width > 0, fontSizes.contains(fontSize) else { return 0 }
         let font = UIFont.systemFont(ofSize: fontSize)
         let bounds = (text as NSString).boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
@@ -84,7 +84,43 @@ enum ShapeRenderer {
         return ceil(max(font.lineHeight, bounds.height))
     }
 
-    private static func drawText(_ shape: NoteShape, in context: CGContext) {
+    static let fontSizes: ClosedRange<Double> = 6...144
+
+    /// The largest font size, in half points, whose text fits a box of `size`. Text that does not
+    /// fit even at the smallest size gets the smallest. A narrow box also shrinks the font until
+    /// its words fit without being broken.
+    static func fontSize(fitting text: String, in size: CGSize) -> Double {
+        // Measuring every word at every size is slow in long notes. The widest at one size
+        // are the only candidates at another, where letter spacing differs only slightly.
+        let widest = wordWidths(text, fontSize: 24).sorted { $0.value > $1.value }.prefix(3).map(\.key).joined(separator: " ")
+        var low = Int(fontSizes.lowerBound * 2), high = Int(fontSizes.upperBound * 2)
+        while low < high {
+            let middle = (low + high + 1) / 2, candidate = Double(middle) / 2
+            if textHeight(text, width: size.width, fontSize: candidate) <= size.height,
+               wordsFit(widest, width: size.width, fontSize: candidate) { low = middle }
+            else { high = middle - 1 }
+        }
+        return Double(low) / 2
+    }
+
+    /// Whether every word fits on a line of its own, so none is broken in the middle. Longer
+    /// runs, such as links, may break: they must not shrink the rest of the text.
+    static func wordsFit(_ text: String, width: CGFloat, fontSize: Double) -> Bool {
+        wordWidths(text, fontSize: fontSize).values.allSatisfy { $0 <= width }
+    }
+
+    private static func wordWidths(_ text: String, fontSize: Double) -> [String: CGFloat] {
+        let font = UIFont.systemFont(ofSize: fontSize)
+        let words = Set(text.split(whereSeparator: \.isWhitespace).filter { $0.count <= 30 }.map(String.init))
+        return Dictionary(uniqueKeysWithValues: words.map { ($0, ($0 as NSString).size(withAttributes: [.font: font]).width) })
+    }
+
+    /// Where the top left corner of a shape's frame appears on the page after its rotation.
+    static func rotatedOrigin(of shape: NoteShape) -> CGPoint {
+        shape.frame.standardized.origin.applying(rotation(for: shape))
+    }
+
+    private static func drawText(_ shape: NoteShape, dark: Bool, in context: CGContext) {
         guard let text = shape.text else { return }
         let frame = shape.frame.standardized
         context.saveGState()
@@ -95,7 +131,7 @@ enum ShapeRenderer {
         defer { UIGraphicsPopContext() }
         (text as NSString).draw(with: frame, options: textDrawingOptions, attributes: [
             .font: UIFont.systemFont(ofSize: shape.fontSize),
-            .foregroundColor: shape.color.uiColor
+            .foregroundColor: PageAppearance.shown(shape.color.uiColor, dark: dark)
         ], context: nil)
     }
 
@@ -119,7 +155,7 @@ enum ShapeRenderer {
 
     /// Images form their own layer beneath ink and other objects, so handwriting
     /// stays visible on top of an imported picture. A missing file shows a placeholder.
-    static func drawImages(_ shapes: [NoteShape], in context: CGContext, directory: URL?) {
+    static func drawImages(_ shapes: [NoteShape], in context: CGContext, directory: URL?, dark: Bool = false) {
         let images = shapes.filter { $0.kind == .image }
         guard !images.isEmpty else { return }
         context.saveGState()
@@ -132,6 +168,11 @@ enum ShapeRenderer {
             context.saveGState()
             context.concatenate(rotation(for: shape))
             if let image = cachedImage(named: shape.imageFile, in: directory) {
+                // A see-through picture, such as black line art, is made for white paper.
+                if dark, shape.imageFile?.hasSuffix(".png") == true {
+                    context.setFillColor(UIColor.white.cgColor)
+                    context.fill(frame)
+                }
                 image.draw(in: frame)
             } else {
                 context.setFillColor(UIColor(white: 0.93, alpha: 1).cgColor)
@@ -287,17 +328,18 @@ enum ShapeRenderer {
         return session.erasing(shape, footprint: footprint)
     }
 
-    static func draw(_ shapes: [NoteShape], in context: CGContext, erasureSession: ErasureSession? = nil) {
+    static func draw(_ shapes: [NoteShape], in context: CGContext, erasureSession: ErasureSession? = nil, dark: Bool = false) {
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: PageRenderer.pageBounds)
         // Images are drawn by drawImages, below the ink layer.
         for shape in shapes where shape.kind != .image {
+            let color = PageAppearance.shown(shape.color.uiColor, dark: dark).cgColor
             context.saveGState()
             if shape.kind != .text, let remaining = erasureSession?.remainingPath(for: shape) {
                 // During a rubber gesture, reuse the already-cut geometry rather
                 // than recreating an offscreen layer and replaying every mask.
-                context.setFillColor(shape.color.uiColor.cgColor)
+                context.setFillColor(color)
                 context.addPath(remaining)
                 context.fillPath()
                 context.restoreGState()
@@ -307,11 +349,11 @@ enum ShapeRenderer {
             // shapes, ruled paper, and PDF backgrounds without clearing them.
             if !shape.erasureMasks.isEmpty { context.beginTransparencyLayer(auxiliaryInfo: nil) }
             if shape.kind == .text {
-                drawText(shape, in: context)
+                drawText(shape, dark: dark, in: context)
             } else {
                 let path = path(for: shape)
-                context.setStrokeColor(shape.color.uiColor.cgColor)
-                context.setFillColor(shape.color.uiColor.cgColor)
+                context.setStrokeColor(color)
+                context.setFillColor(color)
                 context.setLineWidth(shape.lineWidth)
                 context.setLineCap(.round)
                 context.setLineJoin(.round)

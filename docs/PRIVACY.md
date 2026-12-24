@@ -12,7 +12,7 @@ DrawBook operates no backend and the developer receives and retains no notebook 
 
 The app sends AI requests directly over HTTPS to the selected provider, using your API key to authenticate. The provider processes those requests to answer your prompt and suggest edits to the current page. OpenRouter may route the request to a separate model provider.
 
-A request can include your prompt, recent conversation, current-page information, editable objects such as typed text and shapes, the position and size of images, and the results of AI page tools. When the model reads the page with its page tools, the request also includes text recognized from your handwriting on your device and simplified stroke coordinates. When **Send Page as Image to AI** is on, the model can request a rendered image of the current page as you see it, with everything on it, including handwriting, drawings, text, photos, and imported PDFs.
+A request can include your prompt, recent conversation, current-page information, editable objects such as typed text and shapes, the position and size of images, and the results of AI page tools. When the model reads the page with its page tools, the request also includes text recognized from your handwriting on your device and simplified stroke coordinates. When **Send Page as Image to AI** is on, the model can request a rendered image of the current page with everything on it, including handwriting, drawings, text, photos, and imported PDFs.
 
 The selected provider and any downstream model provider handle the data under their own terms, privacy policies, and applicable account settings. They may retain content or request metadata. See the provider documentation for retention periods, privacy controls, and deletion options.
 
