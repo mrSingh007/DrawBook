@@ -278,10 +278,10 @@ final class AIPageState {
         guard let new = patched.objectValue, let oldObject = old.objectValue else {
             throw AIPageStateError(message: "The document must remain an object.")
         }
-        for field in ["revision", "page", "pen", "selection"] where new[field] != oldObject[field] {
+        for field in ["revision", "page", "pen", "selection", "display"] where new[field] != oldObject[field] {
             throw AIPageStateError(message: "/\(field) is read-only.")
         }
-        let allowed: Set<String> = ["revision", "page", "pen", "selection", "handwriting", "objects", "ink", "notes"]
+        let allowed: Set<String> = ["revision", "page", "pen", "selection", "display", "handwriting", "objects", "ink", "notes"]
         if let unknown = new.keys.first(where: { !allowed.contains($0) }) {
             throw AIPageStateError(message: "Unknown top-level member \"\(unknown)\". Edit /objects, /ink, or /handwriting.")
         }
@@ -902,7 +902,7 @@ final class AIPageState {
             guard let text = fields["text"]?.stringValue else { throw AIPageStateError(message: "\(path)/text must be a string.") }
             shape.text = text
         }
-        if let fontSize = try value("fontSize", range: 6...144) { shape.fontSize = fontSize }
+        if let fontSize = try value("fontSize", range: NoteShape.fontSizes) { shape.fontSize = fontSize }
         let frame = shape.frame
         if changed("points") {
             let vertices = try pagePoints(fields["points"], path: "\(path)/points")
@@ -1131,7 +1131,7 @@ extension AIPageState {
       path {kind,points:[[x,y],…] (2-101 points),closed,filled,color,lineWidth} for custom drawings.
       image {kind,x,y,width,height,rotation}: a picture the user added, drawn beneath ink and other objects. You can move, resize, rotate, or remove one, but not add one.
       rotation is clockwise degrees about the frame center; colors are #RRGGBB.
-    - display: present only if the user sees the page on dark paper. It explains how to translate colors; page images still show white paper.
+    - display: read-only, present only if the user sees the page on dark paper. It explains how to translate colors; page images still show white paper.
     - ink: freehand strokes {brush,color,width,bounds,points}. brush is pen, monoline, marker (highlighter), fountainPen, pencil, watercolor, crayon, or reed. A partly erased stroke has "paths" instead of "points". Replace bounds to move or resize, points to reshape, or color, brush, width to restyle.
 
     Editing with apply_patch:

@@ -149,6 +149,20 @@ final class AIPageStateTests: XCTestCase {
         XCTAssertEqual(display()?.stringValue?.contains("#000000 for what the user calls white"), true)
     }
 
+    func testDarkPageCanBeEditedAndCleared() {
+        var info = AIPageState.PageInfo()
+        info.shownDark = true
+        let state = AIPageState(content: AIPageContent(drawing: PKDrawing(), shapes: []), handwriting: [],
+                                info: info, keys: AIPageKeys(), selectedShapeID: nil)
+        let added = state.execute(call("apply_patch", #"""
+        {"base_revision":0,"operations":[{"op":"add","path":"/objects/title","value":{"kind":"text","text":"Hi","x":40,"y":80,"width":200,"fontSize":28}}]}
+        """#))
+        XCTAssertEqual(state.content.shapes.first?.text, "Hi", added.result)
+        let cleared = state.execute(call("clear_page", "{}"))
+        XCTAssertTrue(state.content.shapes.isEmpty, cleared.result)
+        XCTAssertThrowsError(try state.apply(JSONPatch.operations(from: JSONValue(parsing: #"[{"op":"replace","path":"/display","value":"light"}]"#))))
+    }
+
     func testWritesHandwritingWithTheCurrentPen() throws {
         var info = AIPageState.PageInfo()
         info.pen = PKInkingTool(.pencil, color: .blue, width: 4)

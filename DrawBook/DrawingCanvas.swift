@@ -643,7 +643,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         if let lineWidth, lineWidth.isFinite, styleable { changed[index].lineWidth = min(40, max(0.5, lineWidth)) }
         if let filled, styleable { changed[index].filled = filled }
         if let rotation, rotation.isFinite { changed[index].rotation = rotation.truncatingRemainder(dividingBy: 360) }
-        if let fontSize, (6...144).contains(fontSize), changed[index].kind == .text {
+        if let fontSize, NoteShape.fontSizes.contains(fontSize), changed[index].kind == .text {
             changed[index].fontSize = fontSize
             // A larger font must not push text past the page, where it would be clipped.
             guard ShapeRenderer.textFitsPage(changed[index]) else { return }
@@ -847,8 +847,14 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         // At the smallest size the box can't get lower than its text, which would be cut off.
         let needed = ShapeRenderer.textHeight(text, width: box.width, fontSize: shape.fontSize)
         shape.frame.size.height = max(box.height, needed)
-        shape.frame = bounded(shape.frame)
+        anchor(&shape, to: original)
         return true
+    }
+    /// Keeps the top left corner of a resized box where it was, also when the box is rotated:
+    /// rotation turns around the center, which moves with the size.
+    private func anchor(_ shape: inout NoteShape, to original: NoteShape) {
+        let corner = ShapeRenderer.rotatedOrigin(of: original), moved = ShapeRenderer.rotatedOrigin(of: shape)
+        shape.frame = bounded(shape.frame.offsetBy(dx: corner.x - moved.x, dy: corner.y - moved.y))
     }
     func finishShapeGesture() {
         finishErasing()
@@ -858,11 +864,12 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         var changed = shapes
         // The box follows the touch while dragging, then closes around its text.
         if gestureIsResize, let index = changed.firstIndex(where: { $0.id == selectedID && $0.kind == .text }) {
-            let corner = ShapeRenderer.rotatedOrigin(of: changed[index])
             fitText(&changed[index])
-            // Rotation turns around the center, which moved; keep the text where it was.
-            let moved = ShapeRenderer.rotatedOrigin(of: changed[index])
-            changed[index].frame = bounded(changed[index].frame.offsetBy(dx: corner.x - moved.x, dy: corner.y - moved.y))
+            anchor(&changed[index], to: original[index])
+            // Without this, rounding in the rotation could leave a change nobody can see.
+            if changed[index].frame.size == original[index].frame.size, changed[index].fontSize == original[index].fontSize {
+                changed[index] = original[index]
+            }
         }
         shapes = original
         guard changed != original else {

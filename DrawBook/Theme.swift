@@ -65,7 +65,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 }
 
 /// Dark pages are a way of showing a page, not a property of it. Ink, shapes, and text are always
-/// stored for white paper, so backups, exports, and Drawing AI don't depend on this choice.
+/// stored for white paper, so backups, exports, and AI page images don't depend on this choice.
 @MainActor
 enum PageAppearance {
     static let preferenceKey = "darkPages"

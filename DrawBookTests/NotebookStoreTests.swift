@@ -367,7 +367,9 @@ final class PageRendererTests: XCTestCase {
             ("AI snapshot", try XCTUnwrap(snapshot.flatMap(UIImage.init(data:))))
         ]
         for (name, image) in rendered {
-            XCTAssertGreaterThan(try colorCounts(image).dark, 500, "Black ink must stay black in the \(name).")
+            let colors = try colorCounts(image)
+            XCTAssertGreaterThan(colors.dark, 500, "Black ink must stay black in the \(name).")
+            XCTAssertGreaterThan(colors.white, colors.dark, "The paper must stay white in the \(name).")
         }
     }
 

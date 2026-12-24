@@ -54,11 +54,11 @@ Version 1.1 (7) adds Default, Dark, and Light appearance (#6) and image import (
 
 Version 1.2 (8) adds dark pages, a Touch to Scroll button, and text that adjusts to its box. Checked on 24 December 2026:
 
-- Dark pages change only the display. Regression tests cover unchanged ink and shape data, black shown as white, picked colors surviving the conversion in both directions, and white paper for PNG, PDF, and AI page images. Drawing AI is told how colors appear on a dark page.
+- Dark pages change only the display. Regression tests cover unchanged ink and shape data, black shown as white, picked colors surviving the conversion in both directions, and white paper for PNG, PDF, and AI page images. Drawing AI is told how colors appear on a dark page and can edit and clear it.
 - With Touch to Scroll on, a finger moves only an object that a tap has selected; before, scrolling over a shape or text box moved it. XCUITest finger drags: on a fresh installation the button is on and a drag draws nothing; a drag across an unselected text box left it in place, and after a tap the same drag moved it; with the button off, the finger draws.
-- Dragging the corner of a text box changed its font size from 24 to 86 points in XCUITest. Regression tests cover growing, shrinking, long text, long links, small text, rotated boxes, cancelled drags, and undo.
+- Dragging the corner of a text box changed its font size from 24 to 93 points in XCUITest. Regression tests cover growing, shrinking, long text, long links, text without spaces, small text, rotated boxes, cancelled drags, and undo.
 - XCUITest on the iPad Pro 11-inch and iPad Air 13-inch simulators: switching dark pages on an open page with ink, highlighter, and a shape; drawing and erasing on it; color picker and page thumbnails.
-- 139 regression cases passed on iPad simulators with iPadOS 27.2. No physical iPad was used for this version.
+- 142 regression cases passed on iPad simulators with iPadOS 27.2. No physical iPad was used for this version.
 
 ## Remaining hardware checks
 

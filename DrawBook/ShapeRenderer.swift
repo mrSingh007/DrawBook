@@ -73,7 +73,7 @@ enum ShapeRenderer {
     }
 
     static func textHeight(_ text: String, width: CGFloat, fontSize: Double) -> CGFloat {
-        guard width.isFinite, width > 0, fontSizes.contains(fontSize) else { return 0 }
+        guard width.isFinite, width > 0, NoteShape.fontSizes.contains(fontSize) else { return 0 }
         let font = UIFont.systemFont(ofSize: fontSize)
         let bounds = (text as NSString).boundingRect(
             with: CGSize(width: width, height: .greatestFiniteMagnitude),
@@ -84,8 +84,6 @@ enum ShapeRenderer {
         return ceil(max(font.lineHeight, bounds.height))
     }
 
-    static let fontSizes: ClosedRange<Double> = 6...144
-
     /// The largest font size, in half points, whose text fits a box of `size`. Text that does not
     /// fit even at the smallest size gets the smallest. A narrow box also shrinks the font until
     /// its words fit without being broken.
@@ -93,7 +91,7 @@ enum ShapeRenderer {
         // Measuring every word at every size is slow in long notes. The widest at one size
         // are the only candidates at another, where letter spacing differs only slightly.
         let widest = wordWidths(text, fontSize: 24).sorted { $0.value > $1.value }.prefix(3).map(\.key).joined(separator: " ")
-        var low = Int(fontSizes.lowerBound * 2), high = Int(fontSizes.upperBound * 2)
+        var low = Int(NoteShape.fontSizes.lowerBound * 2), high = Int(NoteShape.fontSizes.upperBound * 2)
         while low < high {
             let middle = (low + high + 1) / 2, candidate = Double(middle) / 2
             if textHeight(text, width: size.width, fontSize: candidate) <= size.height,
@@ -111,7 +109,15 @@ enum ShapeRenderer {
 
     private static func wordWidths(_ text: String, fontSize: Double) -> [String: CGFloat] {
         let font = UIFont.systemFont(ofSize: fontSize)
-        let words = Set(text.split(whereSeparator: \.isWhitespace).filter { $0.count <= 30 }.map(String.init))
+        // Split where a line may break, which in Chinese or Japanese is not only at spaces.
+        let string = text as NSString
+        let tokenizer = CFStringTokenizerCreate(nil, string, CFRange(location: 0, length: string.length), kCFStringTokenizerUnitLineBreak, nil)
+        var words = Set<String>()
+        while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
+            let range = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            let word = string.substring(with: NSRange(location: range.location, length: range.length)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !word.isEmpty, word.count <= 30 { words.insert(word) }
+        }
         return Dictionary(uniqueKeysWithValues: words.map { ($0, ($0 as NSString).size(withAttributes: [.font: font]).width) })
     }
 

@@ -840,6 +840,44 @@ final class ShapeCanvasTests: XCTestCase {
     }
 
     @MainActor
+    func testResizingTextWithoutSpacesEnlargesIt() throws {
+        let text = "今天去超市买牛奶面包鸡蛋和水果然后回家做饭"
+        let height = ShapeRenderer.textHeight(text, width: 320, fontSize: 24)
+        let shape = NoteShape(kind: .text, frame: CGRect(x: 50, y: 50, width: 320, height: height), text: text)
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+        host.configure(mode: .shapes, fingerDrawing: false)
+        host.selectObject(at: CGPoint(x: 60, y: 60))
+        try resize(host, by: CGSize(width: 40, height: 40))
+        XCTAssertGreaterThan(try XCTUnwrap(host.shapes.first).fontSize, 24)
+    }
+
+    @MainActor
+    func testResizedTextStaysInPlaceAtThePageEndAndWhenRotated() throws {
+        // The width of the word limits the font, so dragging down has no effect.
+        let height = ShapeRenderer.textHeight("Hi", width: 40, fontSize: 24)
+        for rotation in [0.0, 90, 30] {
+            let y = rotation == 0 ? PageRenderer.pageSize.height - height - 5 : 400
+            var shape = NoteShape(kind: .text, frame: CGRect(x: 100, y: y, width: 40, height: height), rotation: rotation, text: "Hi")
+            shape.fontSize = ShapeRenderer.fontSize(fitting: "Hi", in: CGSize(width: 40, height: 500))
+            shape.frame.size.height = ShapeRenderer.textHeight("Hi", width: 40, fontSize: shape.fontSize)
+            let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+            host.configure(mode: .shapes, fingerDrawing: false)
+            host.selectObject(at: CGPoint(x: shape.frame.midX, y: shape.frame.midY))
+            // The handle sits at the corner of the dashed box around the shape.
+            let bounds = ShapeRenderer.path(for: shape).bounds
+            let corner = CGPoint(x: bounds.maxX, y: bounds.maxY)
+            let end = CGPoint(x: corner.x, y: corner.y + 60)
+            host.editTouchStart = corner
+            host.trackShapeDrag(.began, at: corner)
+            host.trackShapeDrag(.changed, at: end)
+            XCTAssertGreaterThan(try XCTUnwrap(host.shapes.first).frame.height, shape.frame.height, "The drag at \(rotation) degrees reached the box")
+            host.trackShapeDrag(.ended, at: end)
+            XCTAssertEqual(host.shapes, [shape], "\(rotation) degrees")
+            XCTAssertFalse(host.canvas.historyUndoManager.canUndo, "\(rotation) degrees")
+        }
+    }
+
+    @MainActor
     func testClosingARotatedTextBoxKeepsItsTextInPlace() throws {
         let shape = NoteShape(kind: .text, frame: CGRect(x: 200, y: 300, width: 300, height: 200), rotation: 90, text: "Turned", fontSize: 24)
         let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
@@ -851,6 +889,7 @@ final class ShapeCanvasTests: XCTestCase {
         host.trackShapeDrag(.began, at: corner)
         host.trackShapeDrag(.changed, at: CGPoint(x: corner.x + 10, y: corner.y + 10))
         // The text starts at the top right of a box turned by 90 degrees.
+        XCTAssertEqual(ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds.maxX, bounds.maxX, accuracy: 0.5)
         let dragged = ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds
         host.trackShapeDrag(.ended, at: corner)
         let closed = ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds

@@ -181,7 +181,7 @@ struct ToolControls: View {
         return mode == .shapes ? "Shape line width" : isErasing ? "Eraser diameter" : "Brush size"
     }
     private var sizeRange: ClosedRange<Double> {
-        if isStylingText { return 6...144 }
+        if isStylingText { return NoteShape.fontSizes }
         return isErasing ? 4...80 : 1...32
     }
     private var sizePresets: [Double] {
