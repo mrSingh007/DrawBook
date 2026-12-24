@@ -104,7 +104,7 @@ final class CanvasController: ObservableObject {
     }
 }
 
-/// Metapen models recognized as pencils use PencilKit; touch-only pens use Touch drawing.
+/// Metapen models recognized as pencils use PencilKit; touch-only pens need Touch to Scroll off.
 struct DrawingCanvas: UIViewRepresentable {
     var pageID: UUID
     var drawing: PKDrawing
@@ -112,6 +112,7 @@ struct DrawingCanvas: UIViewRepresentable {
     var backgroundURL: URL?
     var imageDirectory: URL? = nil
     var fingerDrawing: Bool
+    var darkPage = false
     var controller: CanvasController
     var onChange: (PKDrawing) -> Void
     var shapes: [NoteShape] = []
@@ -129,6 +130,7 @@ struct DrawingCanvas: UIViewRepresentable {
         host.onShapesChange = onShapesChange
         host.configurePageNavigation(canGoPrevious: canGoPrevious, canGoNext: canGoNext, entryPosition: entryPosition, onTurn: onPageTurn)
         controller.attach(host)
+        host.setDarkPage(darkPage)
         host.configure(mode: mode, fingerDrawing: fingerDrawing)
         return host
     }
@@ -138,6 +140,7 @@ struct DrawingCanvas: UIViewRepresentable {
         host.configurePageNavigation(canGoPrevious: canGoPrevious, canGoNext: canGoNext, entryPosition: entryPosition, onTurn: onPageTurn)
         host.controller = controller
         controller.host = host
+        host.setDarkPage(darkPage)
         host.configure(mode: mode, fingerDrawing: fingerDrawing)
         host.setPaper(paper, backgroundURL: backgroundURL)
         host.setShapes(shapes)
@@ -172,6 +175,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     private var editTap: UITapGestureRecognizer!
     private var eraserGesture: RubberGestureRecognizer!
     private var fingerDrawing = false
+    private(set) var isDarkPage = false
     private var eraserStartDrawing: PKDrawing?
     private var eraserStartShapes: [NoteShape]?
     private var eraserLastPoint: CGPoint?
@@ -217,7 +221,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     /// touch has travelled, which can carry it off a small target like the resize handle.
     /// Drags also count from here, so the shape or laser trail stays under the touch.
     var editTouchStart: CGPoint?
-    /// A finger in Pencil mode is holding a shape, so it edits the shape instead of moving the page.
+    /// With Touch to Scroll on, a finger is holding a shape, so it edits the shape instead of moving the page.
     private var fingerHoldsShape = false
     private(set) var laserTrails: [LaserTrail] = []
     private var laserTimer: Timer?
@@ -237,7 +241,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         backgroundColor = Theme.desk
         clipsToBounds = true
         paperView.isUserInteractionEnabled = false
-        // Pages are white paper in every theme; keep PencilKit from inverting ink colors in dark mode.
+        // The page's look is its own setting (see `setDarkPage`), not the app's appearance.
         paperView.overrideUserInterfaceStyle = .light
         overlay.overrideUserInterfaceStyle = .light
         paperView.layer.shadowColor = UIColor.black.cgColor
@@ -291,7 +295,8 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     /// Settings every canvas instance needs; see `replaceCanvas(with:)`.
     private func setUpCanvas(_ canvas: PageCanvasView) {
-        canvas.overrideUserInterfaceStyle = .light
+        // PencilKit shows ink for this style: black ink is white on a dark page, and stored as black.
+        canvas.overrideUserInterfaceStyle = isDarkPage ? .dark : .light
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.contentInsetAdjustmentBehavior = .never
@@ -300,7 +305,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         canvas.panGestureRecognizer.addTarget(self, action: #selector(pagePanned(_:)))
         canvas.blocksPagePan = { [weak self] in self?.fingerHoldsShape ?? false }
         canvas.accessibilityLabel = "Notebook drawing page"
-        canvas.accessibilityHint = "Use the selected tool. Pinch to zoom. Drag with a finger in Pencil mode, or two fingers with Touch drawing, to move the page. Drag past the bottom or top edge to change pages. In Shapes mode, drag a shape to move it or its corner handle to resize it. In Pencil mode, tap a picture before moving it with a finger."
+        canvas.accessibilityHint = "Use the selected tool. Pinch to zoom. Drag with a finger, or with two fingers when Touch to Scroll is off, to move the page. Drag past the bottom or top edge to change pages. In Shapes mode, drag a shape to move it or its corner handle to resize it. With Touch to Scroll on, tap an object before moving it with a finger."
     }
     /// Swaps in a brand-new PencilKit canvas showing `drawing`. PencilKit caches rendered
     /// tiles per canvas and, after a programmatic replacement (Clear page, AI edits, or
@@ -360,8 +365,8 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         // enabled besides `drawingGestureRecognizer`; while it accepts fingers, shape and
         // laser drags wait for it to fail, which takes about 130 points of travel.
         set(canvas, \.drawingPolicy, fingerDrawing && mode == .ink ? .anyInput : .pencilOnly)
-        // In Pencil mode a finger drag moves the page (and pulls past an edge to turn it).
-        // With Touch drawing one finger draws, so moving the page takes two fingers.
+        // With Touch to Scroll on, a finger drag moves the page (and pulls past an edge to turn it).
+        // With it off, one finger draws, so moving the page takes two fingers.
         // The pencil never pans: it always draws or edits.
         set(canvas.panGestureRecognizer, \.minimumNumberOfTouches, fingerDrawing ? 2 : 1)
         set(canvas.panGestureRecognizer, \.allowedTouchTypes, touchTypes([.direct, .indirectPointer]))
@@ -372,8 +377,8 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         set(editTap, \.isEnabled, mode != .ink)
         let allInputs = touchTypes([.direct, .pencil, .indirectPointer])
         let inputTypes = fingerDrawing ? allInputs : touchTypes([.pencil])
-        // Shapes always respond to a finger. In Pencil mode `shouldReceive` limits finger
-        // drags to those that start on a shape or a selected picture (see `holdsShape`),
+        // Shapes always respond to a finger. With Touch to Scroll on, `shouldReceive`
+        // limits finger drags to those that start on the selected object (see `holdsShape`),
         // so a drag anywhere else still moves the page.
         let editTypes = mode == .shapes ? allInputs : inputTypes
         set(editPan, \.allowedTouchTypes, editTypes)
@@ -427,6 +432,15 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         paperView.paper = paper
         paperView.backgroundURL = backgroundURL
         paperView.setNeedsDisplay()
+    }
+    /// Shows the page as dark or white paper. Nothing stored on the page changes.
+    func setDarkPage(_ dark: Bool) {
+        guard isDarkPage != dark else { return }
+        isDarkPage = dark
+        paperView.dark = dark
+        imageView.dark = dark
+        canvas.overrideUserInterfaceStyle = dark ? .dark : .light
+        overlay.setNeedsDisplay()
     }
     func stopTools() {
         pagePanGeneration += 1
@@ -629,7 +643,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         if let lineWidth, lineWidth.isFinite, styleable { changed[index].lineWidth = min(40, max(0.5, lineWidth)) }
         if let filled, styleable { changed[index].filled = filled }
         if let rotation, rotation.isFinite { changed[index].rotation = rotation.truncatingRemainder(dividingBy: 360) }
-        if let fontSize, (6...144).contains(fontSize), changed[index].kind == .text {
+        if let fontSize, NoteShape.fontSizes.contains(fontSize), changed[index].kind == .text {
             changed[index].fontSize = fontSize
             // A larger font must not push text past the page, where it would be clipped.
             guard ShapeRenderer.textFitsPage(changed[index]) else { return }
@@ -807,6 +821,9 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
                 requested.size = CGSize(width: frame.width * scale, height: frame.height * scale)
             }
             changed[index].frame = bounded(requested, kind: changed[index].kind)
+            if gestureIsResize, original[index].kind == .text, (dx, dy) != (0, 0) {
+                guard resizeText(&changed[index], from: original[index], by: dy) else { return }
+            }
             shapes = changed
             publishSelection()
             overlay.setNeedsDisplay()
@@ -817,13 +834,48 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         default: break
         }
     }
+    /// Fits the font to a dragged box. False if the text would be taller than the page.
+    private func resizeText(_ shape: inout NoteShape, from original: NoteShape, by dy: CGFloat) -> Bool {
+        let text = shape.text ?? "", box = shape.frame.size
+        // Count from the text's own height: a box can be taller than its text, and filling
+        // that space at the first touch would make the text jump.
+        let textHeight = ShapeRenderer.textHeight(text, width: original.frame.width, fontSize: original.fontSize)
+        shape.fontSize = ShapeRenderer.fontSize(fitting: text, in: CGSize(width: box.width, height: min(textHeight + dy, PageRenderer.pageSize.height)))
+        // The measured height is rounded up, which can leave room for half a point more.
+        if dy <= 0, box.width <= original.frame.width { shape.fontSize = min(shape.fontSize, original.fontSize) }
+        guard ShapeRenderer.textFitsPage(shape) else { return false }
+        // At the smallest size the box can't get lower than its text, which would be cut off.
+        let needed = ShapeRenderer.textHeight(text, width: box.width, fontSize: shape.fontSize)
+        shape.frame.size.height = max(box.height, needed)
+        shape.frame = bounded(shape.frame)
+        return true
+    }
     func finishShapeGesture() {
         finishErasing()
         guard let original = gestureStartShapes else { return }
         gestureStartShapes = nil
         guard original != shapes else { return }
-        let changed = shapes
+        var changed = shapes
+        // The box follows the touch while dragging, then closes around its text.
+        if gestureIsResize, let index = changed.firstIndex(where: { $0.id == selectedID && $0.kind == .text }) {
+            // Close toward the text's corner. The page end can have pushed an upright box up during
+            // the drag, so that one returns to where it was. A rotated box turns around its center,
+            // which moves with the size, so its text stays where the drag left it.
+            let corner = ShapeRenderer.rotatedOrigin(of: changed[index].rotation == 0 ? original[index] : changed[index])
+            fitText(&changed[index])
+            let moved = ShapeRenderer.rotatedOrigin(of: changed[index])
+            changed[index].frame = bounded(changed[index].frame.offsetBy(dx: corner.x - moved.x, dy: corner.y - moved.y))
+            // A box that closed to its old size has not been resized.
+            if changed[index].frame.size == original[index].frame.size, changed[index].fontSize == original[index].fontSize {
+                changed[index] = original[index]
+            }
+        }
         shapes = original
+        guard changed != original else {
+            publishSelection()
+            overlay.setNeedsDisplay()
+            return
+        }
         replaceShapesWithUndo(changed, selected: selectedID, name: gestureIsResize ? "Resize Shape" : "Move Shape")
     }
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -845,10 +897,9 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
     func holdsShape(at point: CGPoint) -> Bool {
         if selectedShape.map({ isResizeHandle(point, shape: $0) }) == true { return true }
         guard let shape = shape(at: point, forDrag: true) else { return false }
-        guard shape.kind == .image else { return true }
-        // A picture can fill the page and would leave no place to scroll, so a finger
-        // moves it only after a tap has selected it, and never once it fills the page,
-        // where it can't move anyway.
+        // Scrolling must not change the page by accident, so a finger moves an object only
+        // after a tap has selected it, and never once it fills the page, where it can't
+        // move anyway and would leave no place to scroll.
         let fillsPage = shape.frame.width >= PageRenderer.pageSize.width - 0.5
             && shape.frame.height >= PageRenderer.pageSize.height - 0.5
         return shape.id == selectedID && !fillsPage
@@ -1029,7 +1080,7 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         context.translateBy(x: -canvas.contentOffset.x, y: -canvas.contentOffset.y)
         context.scaleBy(x: zoom, y: zoom)
         context.clip(to: PageRenderer.pageBounds)
-        ShapeRenderer.draw(shapes, in: context, erasureSession: eraserStartDrawing == nil ? nil : eraserShapeSession)
+        ShapeRenderer.draw(shapes, in: context, erasureSession: eraserStartDrawing == nil ? nil : eraserShapeSession, dark: isDarkPage)
         if mode == .shapes, let selected = selectedShape {
             let frame = selectionBounds(selected).insetBy(dx: -5 / zoom, dy: -5 / zoom)
             context.setStrokeColor(UIColor.systemBlue.cgColor)
@@ -1121,6 +1172,12 @@ private final class NativeEraserUndoManager: UndoManager {
 private final class PaperSurface: UIView {
     var paper: PaperStyle
     var backgroundURL: URL?
+    var dark = false {
+        didSet {
+            backgroundColor = dark ? PageAppearance.darkPaper : .white
+            setNeedsDisplay()
+        }
+    }
     init(paper: PaperStyle, backgroundURL: URL?) {
         self.paper = paper
         self.backgroundURL = backgroundURL
@@ -1134,7 +1191,7 @@ private final class PaperSurface: UIView {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         context.saveGState()
         context.scaleBy(x: bounds.width / PageRenderer.pageSize.width, y: bounds.height / PageRenderer.pageSize.height)
-        PageRenderer.drawBackground(paper: paper, backgroundURL: backgroundURL, in: context)
+        PageRenderer.drawBackground(paper: paper, backgroundURL: backgroundURL, dark: dark, in: context)
         context.restoreGState()
     }
 }
@@ -1144,6 +1201,7 @@ private final class PaperSurface: UIView {
 private final class ImageSurface: UIView {
     var directory: URL?
     var shapes: [NoteShape] = [] { didSet { setNeedsDisplay() } }
+    var dark = false { didSet { setNeedsDisplay() } }
     init() {
         super.init(frame: PageRenderer.pageBounds)
         backgroundColor = .clear
@@ -1155,7 +1213,7 @@ private final class ImageSurface: UIView {
         guard !shapes.isEmpty, let context = UIGraphicsGetCurrentContext() else { return }
         context.saveGState()
         context.scaleBy(x: bounds.width / PageRenderer.pageSize.width, y: bounds.height / PageRenderer.pageSize.height)
-        ShapeRenderer.drawImages(shapes, in: context, directory: directory)
+        ShapeRenderer.drawImages(shapes, in: context, directory: directory, dark: dark)
         context.restoreGState()
     }
 }

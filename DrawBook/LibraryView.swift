@@ -19,6 +19,7 @@ struct LibraryView: View {
     @State private var deleteID: UUID?
     @State private var shareFile: ShareFile?
     @AppStorage(AppearanceMode.preferenceKey) private var appearance: AppearanceMode = .system
+    @AppStorage(PageAppearance.preferenceKey) private var darkPages = false
 
     private var filteredNotebooks: [Notebook] {
         store.notebooks.filter { notebook in
@@ -195,6 +196,13 @@ struct LibraryView: View {
                 }
             }
             .pickerStyle(.segmented)
+            // Light never shows dark pages, so the switch would do nothing there.
+            if appearance != .light {
+                Toggle("Dark pages", isOn: $darkPages)
+                    .font(.subheadline).foregroundStyle(Theme.ink).tint(Theme.accent)
+                Text("Turns the paper dark in dark appearance. Exports stay white.")
+                    .font(.caption).foregroundStyle(Theme.secondary)
+            }
         }
     }
 
@@ -434,7 +442,7 @@ private struct AIConfigurationPage: View {
                     }
                 }
             } footer: {
-                Text("Drawing AI can request an image of the current page as you see it, with everything on it: handwriting, drawings, text, photos, and imported PDFs.")
+                Text("Drawing AI can request an image of the current page with everything on it: handwriting, drawings, text, photos, and imported PDFs.")
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { activationBar }
@@ -564,7 +572,7 @@ private struct AIConfigurationPage: View {
         let provider = scope.provider
         var notice = "\(provider.title) receives your prompt, recent chat, and a summary of the current page. The AI can read the page’s content: drawings, typed text, recognized handwriting, and where images are placed."
         if scope.imageInput {
-            notice += "\n\nPage images are on. The AI can receive an image of the current page as you see it, with everything on it, including photos and imported PDFs."
+            notice += "\n\nPage images are on. The AI can receive an image of the current page with everything on it, including photos and imported PDFs."
         } else {
             notice += "\n\nPage images are off."
         }
@@ -681,29 +689,30 @@ struct HelpSheet: View {
                         Label("Privacy Policy", systemImage: "hand.raised")
                     }
                     Text("Drawing AI requires your permission in AI configuration. When you send a message, DrawBook shares your prompt, recent conversation, and a summary of the current page with your chosen AI provider. If the AI reads the page, DrawBook also shares its content: typed text, shapes, the position and size of images, handwriting recognized on your iPad, and simplified stroke data.")
-                    Text("If Send Page as Image to AI is on, the AI can also request an image of the current page as you see it, with everything on it, including photos and imported PDFs. Your provider’s data handling and retention policies apply. You can withdraw permission in AI configuration.")
+                    Text("If Send Page as Image to AI is on, the AI can also request an image of the current page with everything on it, including photos and imported PDFs. Your provider’s data handling and retention policies apply. You can withdraw permission in AI configuration.")
                 }
                 Section("Make yourself at home") {
                     Label("Handwrite, sketch, and annotate PDFs.", systemImage: "pencil.tip")
                     Label("Choose an illustrated pen nib for ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, or crayon. Reed pen is available on iPadOS 26 or later. Tap the color circle or size button to adjust the selected tool.", systemImage: "paintpalette")
-                    Label("Pinch to zoom. Drag to move the page.", systemImage: "hand.draw")
-                    Label("Choose Default, Dark, or Light under Appearance in the library sidebar. Pages stay white paper in every appearance.", systemImage: "circle.lefthalf.filled")
+                    Label("Pinch to zoom. With Touch to Scroll on, drag with one finger to move the page. Turn it off in the top bar to draw with a finger; two fingers then move the page.", systemImage: "hand.point.up.left")
+                    Label("Choose Default, Dark, or Light under Appearance in the library sidebar. Turn on Dark pages there, or in the page menu, for dark paper with light ink. Imported PDFs, exports, and images for Drawing AI keep white paper.", systemImage: "circle.lefthalf.filled")
                 }
                 Section("Shapes") {
                     Text("Tap the Shapes tool to open its popup and add a rectangle, ellipse, triangle, line, or arrow. Tap a shape to select it, drag its body to move it, and drag the blue corner handle to resize it.")
                     Text("The color circle and size button style the selected shape. Tap the trash button to delete it. Open the Shapes popup to change type, fill, and rotation or duplicate it. Choose Eraser and adjust its diameter with the size button to rub out parts of ink or shapes. Erasing can be undone while the page is open and stays saved in notebook backups.")
-                    Text("Shapes respond to both the pencil and a finger. In Pencil mode, a finger drag that starts on a shape moves or resizes it; a drag anywhere else moves the page.")
+                    Text("Shapes respond to both the pencil and a finger. With Touch to Scroll on, tap a shape or text box before moving it with a finger; a finger drag anywhere else moves the page.")
+                    Text("Drag the blue corner of a text box to resize it. The text size adjusts to fill the box.")
                 }
                 Section("Images") {
                     Text("Tap Add Image to place a picture from Photos or Files on the page. Images sit beneath your ink, so you can write and draw on them, and the eraser leaves them untouched.")
-                    Text("In Shapes mode, tap an image to select it. Drag it to move it, or drag the blue corner to resize it while keeping its proportions. Open the Shapes popup to rotate, duplicate, or delete it. In Pencil mode, a finger on an image that isn't selected, or on one that fills the page, moves the page instead.")
+                    Text("In Shapes mode, tap an image to select it. Drag it to move it, or drag the blue corner to resize it while keeping its proportions. Open the Shapes popup to rotate, duplicate, or delete it. With Touch to Scroll on, a finger on an image that isn't selected, or on one that fills the page, moves the page instead.")
                 }
                 Section("Temporary red laser") {
                     Text("Choose Laser to point or draw a glowing red trail. It fades and disappears three seconds after you lift the pen. Laser marks are never saved, included in backups, or added to PNG/PDF exports.")
                 }
                 Section("Metapen & other styluses") {
                     Text("Turn on your compatible stylus and write directly on a page. iPad-compatible active Metapen models use the system’s pencil input; no in-app pairing is needed.")
-                    Text("If your pen does not leave a mark, enable Touch drawing in the page menu. Touch drawing also accepts fingers and capacitive styluses; palm rejection is less effective in that mode.")
+                    Text("If your pen does not leave a mark, turn off Touch to Scroll in the top bar. DrawBook then also draws with fingers and capacitive styluses; palm rejection is less effective in that mode.")
                     Text("Pressure, tilt, palm rejection, and buttons depend on your iPad and pen. A stylus without pressure sensing cannot provide pressure-sensitive strokes.")
                 }
                 Section("Storage and sharing") {

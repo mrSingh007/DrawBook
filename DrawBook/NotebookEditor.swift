@@ -7,7 +7,9 @@ struct NotebookEditor: View {
     @EnvironmentObject private var aiSettings: AISettings
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("fingerDrawing") private var fingerDrawing = false
+    @AppStorage(PageAppearance.preferenceKey) private var darkPages = false
     @StateObject private var canvasController = CanvasController()
     @State private var currentPageID: UUID?
     @State private var pageEntryPosition: PageEntryPosition = .top
@@ -39,11 +41,16 @@ struct NotebookEditor: View {
     private var notebook: Notebook? { store.notebook(id: notebookID) }
     private var page: NotePage? { notebook?.pages.first { $0.id == currentPageID } }
     private var pageIndex: Int { notebook?.pages.firstIndex { $0.id == currentPageID } ?? 0 }
+    private func isDark(_ page: NotePage?) -> Bool {
+        PageAppearance.isDark(enabled: darkPages, colorScheme: colorScheme, hasPDFBackground: page?.backgroundFile != nil)
+    }
+    /// The stored setting is the opposite, so existing installations keep their choice.
+    private var touchToScroll: Binding<Bool> { Binding(get: { !fingerDrawing }, set: { fingerDrawing = !$0 }) }
     private var saveFailed: Bool { inkSaveFailed || shapeSaveFailed }
 
     var body: some View {
         VStack(spacing: 0) {
-            ToolControls(mode: $mode, showPages: $showPages, controller: canvasController) { source in
+            ToolControls(mode: $mode, showPages: $showPages, controller: canvasController, darkPage: isDark(page)) { source in
                 switch source {
                 case .photos: choosingPhoto = true
                 case .files: choosingImageFile = true
@@ -67,6 +74,7 @@ struct NotebookEditor: View {
                         backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: page.id),
                         imageDirectory: store.imageDirectory(notebookID: notebookID),
                         fingerDrawing: fingerDrawing,
+                        darkPage: isDark(page),
                         controller: canvasController,
                         onChange: { changed in drawingChanged(changed, pageID: page.id) },
                         shapes: shapes,
@@ -95,6 +103,9 @@ struct NotebookEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                Toggle(isOn: touchToScroll) { Label("Touch to Scroll", systemImage: "hand.point.up.left") }
+                    .toggleStyle(.button)
+                    .help("Touch to Scroll: on, one finger moves the page. Off, one finger uses the selected tool.")
                 Menu {
                     Button("Page as PNG image", systemImage: "photo") { export(.png) }
                     Button("Entire notebook as PDF", systemImage: "doc.richtext") { export(.pdf) }
@@ -102,7 +113,11 @@ struct NotebookEditor: View {
                 } label: { Label("Share or export", systemImage: "square.and.arrow.up") }
                 .disabled(pageLoadError != nil)
                 Menu {
-                    Toggle("Touch drawing", isOn: $fingerDrawing)
+                    // A dark page needs the dark appearance, chosen in the library sidebar.
+                    if colorScheme == .dark {
+                        Toggle("Dark pages", systemImage: "moon", isOn: $darkPages)
+                            .disabled(page?.backgroundFile != nil)
+                    }
                     Button("Add page", systemImage: "plus.rectangle.on.rectangle") { addPage() }
                     Menu("Paper", systemImage: page?.paper.symbol ?? "rectangle") {
                         ForEach(PaperStyle.allCases) { style in
@@ -212,6 +227,7 @@ struct NotebookEditor: View {
                 let info = AIPageState.PageInfo(number: pageIndex + 1, count: notebook?.pages.count ?? 1,
                                                 paper: page?.paper ?? .ruled,
                                                 hasPDFBackground: page?.backgroundFile != nil,
+                                                shownDark: isDark(page),
                                                 pen: canvasController.currentInk,
                                                 backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: pageID),
                                                 imageDirectory: store.imageDirectory(notebookID: notebookID))
@@ -252,7 +268,7 @@ struct NotebookEditor: View {
             }
             if sizeClass != .compact {
                 Divider().frame(height: 12)
-                Label(fingerDrawing ? "Touch drawing on" : "Pencil mode", systemImage: fingerDrawing ? "hand.draw" : "pencil.tip")
+                Label(fingerDrawing ? "Finger draws" : "Finger scrolls", systemImage: fingerDrawing ? "hand.draw" : "hand.point.up.left")
                     .foregroundStyle(Theme.secondary)
             }
         }
@@ -279,6 +295,7 @@ struct NotebookEditor: View {
                                 page: item,
                                 revision: pageRevisions[item.id, default: 0],
                                 cache: thumbnails,
+                                dark: isDark(item),
                                 activeDrawing: item.id == currentPageID ? drawing : nil,
                                 activeShapes: item.id == currentPageID ? shapes : nil
                             )
@@ -456,7 +473,7 @@ struct NotebookEditor: View {
 
 /// Rendered thumbnails by page, so scrolling the lazy rail doesn't re-read and re-render pages.
 private final class ThumbnailCache {
-    struct Key: Hashable { let page: UUID; let revision: Int; let paper: PaperStyle; let background: String? }
+    struct Key: Hashable { let page: UUID; let revision: Int; let paper: PaperStyle; let background: String?; let dark: Bool }
     private var images: [UUID: (key: Key, image: UIImage)] = [:]
 
     func image(for key: Key) -> UIImage? {
@@ -471,18 +488,19 @@ private struct PagePreview: View {
     let page: NotePage
     let revision: Int
     let cache: ThumbnailCache
+    let dark: Bool
     let activeDrawing: PKDrawing?
     let activeShapes: [NoteShape]?
     @State private var image: UIImage?
 
     private var key: ThumbnailCache.Key {
-        .init(page: page.id, revision: revision, paper: page.paper, background: page.backgroundFile)
+        .init(page: page.id, revision: revision, paper: page.paper, background: page.backgroundFile, dark: dark)
     }
 
     var body: some View {
         Group {
             if let image = image ?? cache.image(for: key) { Image(uiImage: image).resizable().scaledToFit() }
-            else { Rectangle().fill(.white) }
+            else { Rectangle().fill(dark ? Color(uiColor: PageAppearance.darkPaper) : .white) }
         }
         .task(id: key) {
             let key = key
@@ -490,7 +508,7 @@ private struct PagePreview: View {
             let ink = activeDrawing ?? store.drawing(notebookID: notebookID, pageID: page.id)
             let pageShapes = activeShapes ?? (try? store.shapes(notebookID: notebookID, pageID: page.id)) ?? []
             let rendered = PageRenderer.thumbnail(drawing: ink, paper: page.paper, backgroundURL: store.backgroundURL(notebookID: notebookID, pageID: page.id), shapes: pageShapes,
-                                                  imageDirectory: store.imageDirectory(notebookID: notebookID))
+                                                  imageDirectory: store.imageDirectory(notebookID: notebookID), dark: dark)
             cache.store(rendered, for: key)
             image = rendered
         }

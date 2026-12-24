@@ -609,7 +609,7 @@ final class ShapeCanvasTests: XCTestCase {
     }
 
     @MainActor
-    func testFingerCanEditShapesInPencilMode() {
+    func testFingerEditsOnlySelectedObjectsWithTouchToScroll() {
         let shape = NoteShape(kind: .rectangle, frame: CGRect(x: 100, y: 100, width: 100, height: 100), filled: true)
         let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
         let finger = NSNumber(value: UITouch.TouchType.direct.rawValue)
@@ -617,10 +617,19 @@ final class ShapeCanvasTests: XCTestCase {
             .first { $0 !== host.canvas.panGestureRecognizer && $0.delegate === host }
         host.configure(mode: .shapes, fingerDrawing: false)
         XCTAssertEqual(pan?.allowedTouchTypes.contains(finger), true, "A finger must be able to move and resize shapes")
-        XCTAssertTrue(host.holdsShape(at: CGPoint(x: 150, y: 150)))
+        XCTAssertFalse(host.holdsShape(at: CGPoint(x: 150, y: 150)), "Scrolling over an unselected shape must not move it")
+        host.selectObject(at: CGPoint(x: 150, y: 150))
+        XCTAssertTrue(host.holdsShape(at: CGPoint(x: 150, y: 150)), "A selected shape moves with a finger")
         let outline = NoteShape(kind: .ellipse, frame: CGRect(x: 300, y: 600, width: 180, height: 130))
         host.setShapes([shape, outline])
-        XCTAssertTrue(host.holdsShape(at: CGPoint(x: 390, y: 665)), "An outline shape can be dragged by its empty middle")
+        XCTAssertFalse(host.holdsShape(at: CGPoint(x: 390, y: 665)))
+        host.selectObject(at: CGPoint(x: 390, y: 665))
+        XCTAssertTrue(host.holdsShape(at: CGPoint(x: 390, y: 665)), "A selected outline can be dragged by its empty middle")
+        let note = NoteShape(kind: .text, frame: CGRect(x: 100, y: 800, width: 300, height: 60), text: "A note to scroll past")
+        host.setShapes([note])
+        XCTAssertFalse(host.holdsShape(at: CGPoint(x: 150, y: 820)), "Scrolling over a text box must not move it")
+        host.selectObject(at: CGPoint(x: 150, y: 820))
+        XCTAssertTrue(host.holdsShape(at: CGPoint(x: 150, y: 820)))
         XCTAssertFalse(host.holdsShape(at: CGPoint(x: 400, y: 400)), "A finger away from shapes still moves the page")
 
         // A finger on a picture scrolls the page until a tap has selected the picture.
@@ -630,9 +639,9 @@ final class ShapeCanvasTests: XCTestCase {
         XCTAssertFalse(host.holdsShape(at: onPicture), "A finger on an unselected picture moves the page")
         let cover = NoteShape(kind: .rectangle, frame: CGRect(x: 350, y: 350, width: 100, height: 100), filled: true)
         host.setShapes([photo, cover])
-        XCTAssertTrue(host.holdsShape(at: onPicture), "Shapes above the picture still move with a finger")
         host.selectObject(at: onPicture)
         XCTAssertEqual(host.selectedShape?.id, cover.id, "A tap picks the shape above the picture")
+        XCTAssertTrue(host.holdsShape(at: onPicture), "A selected shape above the picture moves with a finger")
         host.setShapes([photo, shape])
         host.selectObject(at: onPicture)
         XCTAssertEqual(host.selectedShape?.id, photo.id)
@@ -679,7 +688,7 @@ final class ShapeCanvasTests: XCTestCase {
     /// One that accepts a finger makes the shape and laser drags wait until it fails, which
     /// only happens after about 130 points of travel.
     @MainActor
-    func testWithTouchDrawingOnlyDrawModeLetsPencilKitClaimFingers() {
+    func testWithoutTouchToScrollOnlyDrawModeLetsPencilKitClaimFingers() {
         let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
         let finger = NSNumber(value: UITouch.TouchType.direct.rawValue)
         func drawingRecognizers(in view: UIView) -> [UIGestureRecognizer] {
@@ -691,7 +700,7 @@ final class ShapeCanvasTests: XCTestCase {
         }
         host.configure(mode: .ink, fingerDrawing: true)
         XCTAssertGreaterThanOrEqual(drawingRecognizers(in: host.canvas).count, 2, "The probe must see PencilKit's recognizers")
-        XCTAssertFalse(fingerClaimers().isEmpty, "Touch drawing lets a finger draw in Draw mode")
+        XCTAssertFalse(fingerClaimers().isEmpty, "With Touch to Scroll off, a finger draws in Draw mode")
         XCTAssertEqual(host.canvas.drawingPolicy, .anyInput)
         for mode in [CanvasMode.shapes, .laser] {
             host.configure(mode: mode, fingerDrawing: true)
@@ -720,6 +729,197 @@ final class ShapeCanvasTests: XCTestCase {
         XCTAssertEqual(host.shapes[0].frame, CGRect(x: 150, y: 140, width: 140, height: 140), "The corner handle follows the finger too")
     }
 
+    /// Selects the only object and drags its corner handle by the given distance.
+    @MainActor
+    private func resize(_ host: PaperCanvasHost, by delta: CGSize) throws {
+        let frame = try XCTUnwrap(host.selectedShape?.frame)
+        let corner = CGPoint(x: frame.maxX, y: frame.maxY)
+        host.editTouchStart = corner
+        host.trackShapeDrag(.began, at: corner)
+        let end = CGPoint(x: corner.x + delta.width, y: corner.y + delta.height)
+        host.trackShapeDrag(.changed, at: end)
+        host.trackShapeDrag(.ended, at: end)
+    }
+
+    @MainActor
+    func testResizingATextBoxAdjustsItsFontSize() throws {
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
+        host.addText("Shopping list for the weekend", color: .black)
+        host.configure(mode: .shapes, fingerDrawing: false)
+        host.selectObject(at: try XCTUnwrap(host.shapes.first).frame.origin.applying(.init(translationX: 5, y: 5)))
+        let original = try XCTUnwrap(host.selectedShape)
+
+        try resize(host, by: CGSize(width: 200, height: 90))
+        let larger = try XCTUnwrap(host.selectedShape)
+        XCTAssertGreaterThan(larger.fontSize, original.fontSize + 6, "A larger box makes the text larger")
+        XCTAssertEqual(larger.frame.width, original.frame.width + 200, accuracy: 0.01)
+        XCTAssertEqual(larger.frame.height, ShapeRenderer.textHeight(larger.text ?? "", width: larger.frame.width, fontSize: larger.fontSize),
+                       "The box closes around its text")
+
+        try resize(host, by: CGSize(width: -380, height: -60))
+        let smaller = try XCTUnwrap(host.selectedShape)
+        XCTAssertLessThan(smaller.fontSize, larger.fontSize, "A smaller box makes the text smaller")
+        XCTAssertTrue(ShapeRenderer.wordsFit(smaller.text ?? "", width: smaller.frame.width, fontSize: smaller.fontSize), "No word is broken")
+        XCTAssertGreaterThanOrEqual(smaller.frame.height, ShapeRenderer.textHeight(smaller.text ?? "", width: smaller.frame.width, fontSize: smaller.fontSize),
+                                    "No text is cut off")
+
+        try resize(host, by: CGSize(width: 0, height: 0))
+        XCTAssertEqual(host.selectedShape, smaller, "Touching the handle without dragging changes nothing")
+    }
+
+    @MainActor
+    func testResizingATextBoxNeverCutsOffTextAndIsOneUndoStep() throws {
+        let long = Array(repeating: "A sentence that fills the page.", count: 30).joined(separator: " ")
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
+        host.addText(long, color: .black)
+        host.configure(mode: .shapes, fingerDrawing: false)
+        let original = try XCTUnwrap(host.selectedShape)
+        let undo = host.canvas.historyUndoManager
+        undo.removeAllActions()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        try resize(host, by: CGSize(width: -290, height: -900))
+        undo.endUndoGrouping()
+        let squeezed = try XCTUnwrap(host.shapes.first)
+        XCTAssertTrue(ShapeRenderer.textFitsPage(squeezed))
+        XCTAssertGreaterThanOrEqual(squeezed.frame.height, ShapeRenderer.textHeight(long, width: squeezed.frame.width, fontSize: squeezed.fontSize))
+        if undo.canUndo { undo.undo() }
+        XCTAssertEqual(host.shapes, [original])
+        undo.groupsByEvent = true
+
+        // A link broken over lines stays readable instead of shrinking to fit one line.
+        let link = "https://example.com/" + String(repeating: "abcdefghij", count: 12)
+        let shape = NoteShape(kind: .text, frame: CGRect(x: 50, y: 50, width: 320, height: 200), text: link)
+        host.setShapes([shape])
+        host.selectObject(at: CGPoint(x: 60, y: 60))
+        try resize(host, by: CGSize(width: 20, height: 0))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(host.shapes.first).fontSize, 24)
+    }
+
+    @MainActor
+    func testShrinkingATextBoxNeverEnlargesTheTextAndWordsRecover() throws {
+        let text = "Shopping list for the weekend"
+        func resized(_ frame: CGRect, fontSize: Double, rotation: Double = 0, by delta: CGSize) throws -> NoteShape {
+            let shape = NoteShape(kind: .text, frame: frame, rotation: rotation, text: text, fontSize: fontSize)
+            let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+            host.configure(mode: .shapes, fingerDrawing: false)
+            host.selectObject(at: CGPoint(x: frame.midX, y: frame.midY))
+            try resize(host, by: delta)
+            return try XCTUnwrap(host.shapes.first)
+        }
+        // Small text sits in a box with the minimum height, taller than the text.
+        XCTAssertLessThanOrEqual(try resized(CGRect(x: 50, y: 50, width: 320, height: 20), fontSize: 12, by: CGSize(width: -20, height: 0)).fontSize, 12)
+        // Version 1.1 left empty space below the text of an enlarged box.
+        XCTAssertLessThanOrEqual(try resized(CGRect(x: 50, y: 50, width: 340, height: 300), fontSize: 24, by: CGSize(width: -5, height: -5)).fontSize, 24)
+        // Words broken in a tiny box are whole again in a large one.
+        let recovered = try resized(CGRect(x: 50, y: 50, width: 20, height: 100), fontSize: 6, by: CGSize(width: 180, height: 200))
+        XCTAssertGreaterThan(recovered.fontSize, 12)
+        XCTAssertTrue(ShapeRenderer.wordsFit(text, width: recovered.frame.width, fontSize: recovered.fontSize))
+    }
+
+    @MainActor
+    func testResizeWithoutEffectAddsNoUndoStepAndCancelRestoresTheText() throws {
+        let text = "One\nTwo\nThree"
+        let height = ShapeRenderer.textHeight(text, width: 320, fontSize: 24)
+        let shape = NoteShape(kind: .text, frame: CGRect(x: 50, y: 50, width: 320, height: height), text: text)
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+        host.configure(mode: .shapes, fingerDrawing: false)
+        host.selectObject(at: CGPoint(x: 60, y: 60))
+        host.canvas.historyUndoManager.removeAllActions()
+        try resize(host, by: CGSize(width: 0, height: 0.5))
+        XCTAssertEqual(host.shapes, [shape])
+        XCTAssertFalse(host.canvas.historyUndoManager.canUndo, "Undo must not do nothing")
+
+        let corner = CGPoint(x: shape.frame.maxX, y: shape.frame.maxY)
+        host.editTouchStart = corner
+        host.trackShapeDrag(.began, at: corner)
+        host.trackShapeDrag(.changed, at: CGPoint(x: corner.x + 100, y: corner.y + 200))
+        XCTAssertGreaterThan(try XCTUnwrap(host.shapes.first).fontSize, 24)
+        host.trackShapeDrag(.cancelled, at: corner)
+        XCTAssertEqual(host.shapes, [shape])
+    }
+
+    @MainActor
+    func testResizingTextWithoutSpacesEnlargesIt() throws {
+        let text = "今天去超市买牛奶面包鸡蛋和水果然后回家做饭"
+        let height = ShapeRenderer.textHeight(text, width: 320, fontSize: 24)
+        let shape = NoteShape(kind: .text, frame: CGRect(x: 50, y: 50, width: 320, height: height), text: text)
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+        host.configure(mode: .shapes, fingerDrawing: false)
+        host.selectObject(at: CGPoint(x: 60, y: 60))
+        try resize(host, by: CGSize(width: 40, height: 40))
+        XCTAssertGreaterThan(try XCTUnwrap(host.shapes.first).fontSize, 24)
+    }
+
+    @MainActor
+    func testResizedTextStaysInPlaceAtThePageEndAndWhenRotated() throws {
+        // The width of the word limits the font, so dragging down has no effect.
+        let height = ShapeRenderer.textHeight("Hi", width: 40, fontSize: 24)
+        for rotation in [0.0, 90, 30] {
+            let y = rotation == 0 ? PageRenderer.pageSize.height - height - 5 : 400
+            var shape = NoteShape(kind: .text, frame: CGRect(x: 100, y: y, width: 40, height: height), rotation: rotation, text: "Hi")
+            shape.fontSize = ShapeRenderer.fontSize(fitting: "Hi", in: CGSize(width: 40, height: 500))
+            shape.frame.size.height = ShapeRenderer.textHeight("Hi", width: 40, fontSize: shape.fontSize)
+            let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+            host.configure(mode: .shapes, fingerDrawing: false)
+            host.selectObject(at: CGPoint(x: shape.frame.midX, y: shape.frame.midY))
+            // The handle sits at the corner of the dashed box around the shape.
+            let bounds = ShapeRenderer.path(for: shape).bounds
+            let corner = CGPoint(x: bounds.maxX, y: bounds.maxY)
+            let end = CGPoint(x: corner.x, y: corner.y + 60)
+            host.editTouchStart = corner
+            host.trackShapeDrag(.began, at: corner)
+            host.trackShapeDrag(.changed, at: end)
+            XCTAssertGreaterThan(try XCTUnwrap(host.shapes.first).frame.height, shape.frame.height, "The drag at \(rotation) degrees reached the box")
+            host.trackShapeDrag(.ended, at: end)
+            XCTAssertEqual(host.shapes, [shape], "\(rotation) degrees")
+            XCTAssertFalse(host.canvas.historyUndoManager.canUndo, "\(rotation) degrees")
+        }
+    }
+
+    @MainActor
+    func testClosingARotatedTextBoxKeepsItsTextInPlace() throws {
+        let shape = NoteShape(kind: .text, frame: CGRect(x: 200, y: 300, width: 300, height: 200), rotation: 90, text: "Turned", fontSize: 24)
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil, shapes: [shape])
+        host.configure(mode: .shapes, fingerDrawing: false)
+        host.selectObject(at: CGPoint(x: 350, y: 400))
+        let bounds = ShapeRenderer.path(for: shape).bounds
+        let corner = CGPoint(x: bounds.maxX, y: bounds.maxY)
+        host.editTouchStart = corner
+        host.trackShapeDrag(.began, at: corner)
+        host.trackShapeDrag(.changed, at: CGPoint(x: corner.x + 10, y: corner.y + 10))
+        // The text starts at the top right of a box turned by 90 degrees.
+        let dragged = ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds
+        XCTAssertEqual(dragged.maxX, corner.x + 10, accuracy: 0.5, "The handle follows the finger")
+        XCTAssertEqual(dragged.maxY, corner.y + 10, accuracy: 0.5, "The handle follows the finger")
+        host.trackShapeDrag(.ended, at: corner)
+        let closed = ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds
+        XCTAssertLessThan(closed.width, dragged.width - 50, "The box closed around its text")
+        XCTAssertEqual(closed.maxX, dragged.maxX, accuracy: 0.5)
+        XCTAssertEqual(closed.minY, dragged.minY, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testDarkPageChangesOnlyHowThePageIsShown() {
+        let shape = NoteShape(kind: .rectangle, frame: CGRect(x: 100, y: 100, width: 100, height: 100), filled: true)
+        let ink = sampleInk()
+        let host = PaperCanvasHost(pageID: UUID(), drawing: ink, paper: .ruled, backgroundURL: nil, shapes: [shape])
+        var changes = 0
+        host.onChange = { _ in changes += 1 }
+        host.onShapesChange = { _ in changes += 1 }
+        XCTAssertEqual(host.canvas.overrideUserInterfaceStyle, .light)
+        host.setDarkPage(true)
+        XCTAssertEqual(host.canvas.overrideUserInterfaceStyle, .dark, "PencilKit lightens dark ink on a dark page")
+        XCTAssertEqual(host.shapes, [shape])
+        XCTAssertEqual(host.canvas.drawing.dataRepresentation(), ink.dataRepresentation())
+        // Clearing swaps in a new canvas, which has to stay dark.
+        host.clearPage()
+        XCTAssertEqual(host.canvas.overrideUserInterfaceStyle, .dark)
+        host.setDarkPage(false)
+        XCTAssertEqual(host.canvas.overrideUserInterfaceStyle, .light)
+        XCTAssertEqual(changes, 2, "Only clearing the page changed it")
+    }
+
     @MainActor
     func testLaserTrailStartsWhereTheTouchWentDown() {
         let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
@@ -730,14 +930,14 @@ final class ShapeCanvasTests: XCTestCase {
     }
 
     @MainActor
-    func testOneFingerDragMovesPageOnlyInPencilMode() {
+    func testOneFingerDragMovesPageOnlyWithTouchToScroll() {
         let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
         host.configure(mode: .ink, fingerDrawing: false)
         XCTAssertEqual(host.canvas.panGestureRecognizer.minimumNumberOfTouches, 1)
         XCTAssertFalse(host.canvas.panGestureRecognizer.allowedTouchTypes.contains(NSNumber(value: UITouch.TouchType.pencil.rawValue)),
                        "The pencil must draw, never scroll")
         host.configure(mode: .ink, fingerDrawing: true)
-        XCTAssertEqual(host.canvas.panGestureRecognizer.minimumNumberOfTouches, 2, "One finger draws with Touch drawing")
+        XCTAssertEqual(host.canvas.panGestureRecognizer.minimumNumberOfTouches, 2, "One finger draws with Touch to Scroll off")
     }
 
     @MainActor

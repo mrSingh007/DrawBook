@@ -8,6 +8,8 @@ struct ToolControls: View {
     @Binding var mode: CanvasMode
     @Binding var showPages: Bool
     @ObservedObject var controller: CanvasController
+    /// Colors are stored for white paper; on a dark page the controls show and pick what the page shows.
+    var darkPage = false
     var onAddImage: (ImageSource) -> Void = { _ in }
     @State private var brush: Brush = .pen
     @State private var inkColor: Color = .black
@@ -106,7 +108,7 @@ struct ToolControls: View {
                         .accessibilityLabel("Laser color: red, fades after three seconds")
                 } else {
                     Button { showingColor.toggle() } label: {
-                        Circle().fill(activeColor.wrappedValue)
+                        Circle().fill(pageColor.wrappedValue)
                             .overlay { Circle().stroke(Theme.swatchRing, lineWidth: 1) }
                             .frame(width: 25, height: 25).frame(width: 36, height: 44)
                     }
@@ -156,7 +158,7 @@ struct ToolControls: View {
                           controller.selectedShape?.text == target.text else { return }
                     controller.updateSelectedText(text)
                 } else {
-                    controller.addText(text, color: RGBAColor(uiColor: UIColor(shapeColor)))
+                    controller.addText(text, color: storedColor(shapeColor))
                 }
             }
         }
@@ -179,7 +181,7 @@ struct ToolControls: View {
         return mode == .shapes ? "Shape line width" : isErasing ? "Eraser diameter" : "Brush size"
     }
     private var sizeRange: ClosedRange<Double> {
-        if isStylingText { return 6...144 }
+        if isStylingText { return NoteShape.fontSizes }
         return isErasing ? 4...80 : 1...32
     }
     private var sizePresets: [Double] {
@@ -193,7 +195,7 @@ struct ToolControls: View {
         return Button(action: action) {
             Group {
                 if item.isInk {
-                    BrushNib(brush: item, color: item == brush ? inkColor : (brushSettings[item]?.color ?? item.defaultColor))
+                    BrushNib(brush: item, color: shown(item == brush ? inkColor : (brushSettings[item]?.color ?? item.defaultColor)))
                         .frame(width: 27, height: 34)
                 } else {
                     Image(systemName: item.symbol).font(.system(size: 21, weight: .regular))
@@ -287,17 +289,17 @@ struct ToolControls: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
                 ForEach(Array(palette.enumerated()), id: \.offset) { item in
                     Button {
-                        activeColor.wrappedValue = item.element.1
+                        pageColor.wrappedValue = item.element.1
                         showingColor = false
                     } label: {
-                        Circle().fill(item.element.1)
+                        Circle().fill(Color(uiColor: PageAppearance.shown(UIColor(item.element.1), dark: false)))
                             .overlay { Circle().stroke(Theme.swatchRing, lineWidth: 1) }
                             .frame(width: 30, height: 30).frame(height: 36)
                     }
                     .buttonStyle(.plain).accessibilityLabel(item.element.0)
                 }
             }
-            ColorPicker("More colors & opacity", selection: activeColor, supportsOpacity: true)
+            ColorPicker("More colors & opacity", selection: pageColor, supportsOpacity: true)
         }
     }
 
@@ -325,7 +327,7 @@ struct ToolControls: View {
                     .disabled(selectedKind.wrappedValue == .line || selectedKind.wrappedValue == .arrow)
                 Button("Add \(selectedKind.wrappedValue.title.lowercased())", systemImage: "plus") {
                     controller.addShape(kind: selectedKind.wrappedValue,
-                                        color: RGBAColor(uiColor: UIColor(selectedColor.wrappedValue)),
+                                        color: storedColor(selectedColor.wrappedValue),
                                         lineWidth: selectedWidth.wrappedValue, filled: selectedFill.wrappedValue)
                     showingShapes = false
                 }
@@ -347,11 +349,21 @@ struct ToolControls: View {
                     showingShapes = false
                 }
             }
-            Text("Drag an object to move it. Drag its blue corner to resize. In Pencil mode, tap a picture before moving it with a finger.")
+            Text("Drag an object to move it. Drag its blue corner to resize. With Touch to Scroll on, tap an object before moving it with a finger.")
                 .font(.caption).foregroundStyle(Theme.secondary)
         }
     }
 
+    /// The active color as the page shows it.
+    private var pageColor: Binding<Color> {
+        Binding(get: { shown(activeColor.wrappedValue) },
+                set: { activeColor.wrappedValue = Color(uiColor: PageAppearance.stored(UIColor($0), dark: darkPage)) })
+    }
+    private func shown(_ color: Color) -> Color { Color(uiColor: PageAppearance.shown(UIColor(color), dark: darkPage)) }
+    /// A stored color must not depend on the app's appearance at the moment it is saved.
+    private func storedColor(_ color: Color) -> RGBAColor {
+        RGBAColor(uiColor: PageAppearance.stored(UIColor(color), dark: false))
+    }
     private var activeColor: Binding<Color> { mode == .shapes ? selectedColor : $inkColor }
     private var activeWidth: Binding<Double> {
         if isStylingText {
@@ -364,7 +376,7 @@ struct ToolControls: View {
     }
     private var selectedColor: Binding<Color> {
         Binding(get: { controller.selectedShape?.color.color ?? shapeColor }, set: {
-            shapeColor = $0; controller.updateSelectedShape(color: RGBAColor(uiColor: UIColor($0)))
+            shapeColor = $0; controller.updateSelectedShape(color: storedColor($0))
         })
     }
     private var selectedWidth: Binding<Double> {
@@ -380,7 +392,7 @@ struct ToolControls: View {
         case .laser: break
         default:
             if let inkType = brush.inkType {
-                controller.configureInk(type: inkType, color: UIColor(inkColor), width: inkWidth)
+                controller.configureInk(type: inkType, color: storedColor(inkColor).uiColor, width: inkWidth)
             }
         }
     }

@@ -109,6 +109,8 @@ final class AIPageState {
         var count = 1
         var paper: PaperStyle = .ruled
         var hasPDFBackground = false
+        /// The user sees the page as dark paper with lightness flipped; its data stays as for white paper.
+        var shownDark = false
         /// The brush selected in the toolbar; new ink and handwriting default to it.
         var pen = PKInkingTool(.pen, color: .black, width: 3)
         /// The imported PDF page, drawn behind page images.
@@ -116,6 +118,8 @@ final class AIPageState {
         /// Where the notebook's pictures are stored, so view_page can show them.
         var imageDirectory: URL? = nil
     }
+
+    private static let darkPageNote = "The user sees dark paper: black shows as white, white as black, dark colors as light ones; hues stay. Colors here are for white paper, so use #000000 for what the user calls white and #FFFFFF for black."
 
     enum PointDetail: String { case sketches, all, none }
 
@@ -226,6 +230,9 @@ final class AIPageState {
             "objects": .object(JSONObject(objects.map { ($0.key, .object($0.encoded)) })),
             "ink": .object(inkMap)
         ]
+        if info.shownDark {
+            document["display"] = .string(Self.darkPageNote)
+        }
         if omitted > 0 {
             document["notes"] = .string("Points omitted for \(omitted) strokes (handwriting is described by text). Call get_page_state with include_points \"all\" to see them.")
         }
@@ -273,10 +280,10 @@ final class AIPageState {
         guard let new = patched.objectValue, let oldObject = old.objectValue else {
             throw AIPageStateError(message: "The document must remain an object.")
         }
-        for field in ["revision", "page", "pen", "selection"] where new[field] != oldObject[field] {
+        for field in ["revision", "page", "pen", "selection", "display"] where new[field] != oldObject[field] {
             throw AIPageStateError(message: "/\(field) is read-only.")
         }
-        let allowed: Set<String> = ["revision", "page", "pen", "selection", "handwriting", "objects", "ink", "notes"]
+        let allowed: Set<String> = ["revision", "page", "pen", "selection", "display", "handwriting", "objects", "ink", "notes"]
         if let unknown = new.keys.first(where: { !allowed.contains($0) }) {
             throw AIPageStateError(message: "Unknown top-level member \"\(unknown)\". Edit /objects, /ink, or /handwriting.")
         }
@@ -897,7 +904,7 @@ final class AIPageState {
             guard let text = fields["text"]?.stringValue else { throw AIPageStateError(message: "\(path)/text must be a string.") }
             shape.text = text
         }
-        if let fontSize = try value("fontSize", range: 6...144) { shape.fontSize = fontSize }
+        if let fontSize = try value("fontSize", range: NoteShape.fontSizes) { shape.fontSize = fontSize }
         let frame = shape.frame
         if changed("points") {
             let vertices = try pagePoints(fields["points"], path: "\(path)/points")
@@ -1126,6 +1133,7 @@ extension AIPageState {
       path {kind,points:[[x,y],…] (2-101 points),closed,filled,color,lineWidth} for custom drawings.
       image {kind,x,y,width,height,rotation}: a picture the user added, drawn beneath ink and other objects. You can move, resize, rotate, or remove one, but not add one.
       rotation is clockwise degrees about the frame center; colors are #RRGGBB.
+    - display: read-only, present only if the user sees the page on dark paper. It explains how to translate colors; page images still show white paper.
     - ink: freehand strokes {brush,color,width,bounds,points}. brush is pen, monoline, marker (highlighter), fountainPen, pencil, watercolor, crayon, or reed. A partly erased stroke has "paths" instead of "points". Replace bounds to move or resize, points to reshape, or color, brush, width to restyle.
 
     Editing with apply_patch:
@@ -1153,7 +1161,7 @@ extension AIPageState {
 
     /// What the agent knows before reading the page: enough to decide whether it needs to.
     var summary: JSONValue {
-        [
+        var value: JSONObject = [
             "revision": .number(Double(revision)),
             "page": .string("\(info.number) of \(info.count)"),
             "objects": .number(Double(objects.count)),
@@ -1161,6 +1169,8 @@ extension AIPageState {
             "handwritingLines": .number(Double(lines.count)),
             "selection": selectedKey.map(JSONValue.string) ?? .null
         ]
+        if info.shownDark { value["display"] = .string(Self.darkPageNote) }
+        return .object(value)
     }
 
     /// Run one tool call; the result is JSON for the model and the summary is for the chat UI.

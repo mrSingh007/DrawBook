@@ -50,14 +50,24 @@ Version 1.1 (7) adds Default, Dark, and Light appearance (#6) and image import (
 - Pen nibs get a light outline and color swatches a ring on the dark toolbar, and the toolbar popovers have an opaque background, so they stay readable over photos. Compared on screenshots of 1.1 (6) and 1.1 (7) in Dark and Light.
 - XCUITest on the same simulator in dark mode, with the app set to Dark and to Light: library, editor, page thumbnails, adding a photo from the Photo Library without a permission prompt, the photo beneath ink, and rotating it from the Shapes popup. With permission from 1.0.1 and a saved key, the library and AI configuration show Confirm Drawing AI again in light and dark appearance.
 
+## Version 1.2
+
+Version 1.2 (8) adds dark pages, a Touch to Scroll button, and text that adjusts to its box. Checked on 24 December 2026:
+
+- Dark pages change only the display. Regression tests cover unchanged ink and shape data, black shown as white, picked colors surviving the conversion in both directions, and white paper for PNG, PDF, and AI page images. Drawing AI is told how colors appear on a dark page and can edit and clear it.
+- With Touch to Scroll on, a finger moves only an object that a tap has selected; before, scrolling over a shape or text box moved it. XCUITest finger drags: on a fresh installation the button is on and a drag draws nothing; a drag across an unselected text box left it in place, and after a tap the same drag moved it; with the button off, the finger draws.
+- Dragging the corner of a text box changed its font size from 24 to 93 points in XCUITest. Regression tests cover growing, shrinking, long text, long links, text without spaces, small text, rotated boxes, cancelled drags, and undo.
+- XCUITest on the iPad Pro 11-inch and iPad Air 13-inch simulators: switching dark pages on an open page with ink, highlighter, and a shape; drawing and erasing on it; color picker and page thumbnails.
+- 142 regression cases passed on iPad simulators with iPadOS 27.2. No physical iPad was used for this version.
+
 ## Remaining hardware checks
 
 Before distributing a signed release, check on a physical iPad:
 
 1. Stylus alignment, pressure/tilt where supported, palm rejection, and fast erasing.
 2. Drawing, zooming, two-finger page turns, undo/redo, and background/resume with saved notes intact.
-   Move and resize a shape with a finger in Pencil mode and with Touch drawing on. With Touch drawing on, a finger
-   laser trail starts where the finger touches down; in Pencil mode the laser follows only the pencil.
+   Move and resize a shape with a finger with Touch to Scroll on (after tapping it) and off. With it off, a finger
+   laser trail starts where the finger touches down; with it on, the laser follows only the pencil.
 3. PDF import, image import from Photos and Files, PNG/PDF export, and editable backup/restore through Files, in light and dark appearance.
 4. Reinstalling over an existing installation with its original signing team and Bundle Identifier.
 5. Compact layouts and larger accessibility text sizes on the devices you intend to support.

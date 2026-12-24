@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PencilKit
 
 enum Theme {
     static let accent = adaptive(light: (0.22, 0.37, 0.30), dark: (0.55, 0.75, 0.64))
@@ -11,7 +12,7 @@ enum Theme {
     static let surface = adaptive(light: (1, 1, 1), dark: (0.19, 0.21, 0.20))
     /// Outlines color swatches so black stays visible on dark chrome and white on light chrome.
     static let swatchRing = adaptive(light: (0.62, 0.64, 0.61), dark: (0.55, 0.58, 0.55))
-    /// The desk behind the paper on the drawing canvas. Pages themselves stay white.
+    /// The desk behind the paper on the drawing canvas.
     static let desk = UIColor(dynamic: (0.91, 0.92, 0.90), dark: (0.06, 0.07, 0.06))
 
     private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
@@ -60,6 +61,33 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows { window.overrideUserInterfaceStyle = interfaceStyle }
         }
+    }
+}
+
+/// Dark pages are a way of showing a page, not a property of it. Ink, shapes, and text are always
+/// stored for white paper, so backups, exports, and AI page images don't depend on this choice.
+@MainActor
+enum PageAppearance {
+    static let preferenceKey = "darkPages"
+    /// The paper color of a dark page, a step above the desk around it.
+    static let darkPaper = UIColor(red: 0.12, green: 0.13, blue: 0.12, alpha: 1)
+
+    /// Imported PDFs keep their own colors, so their pages stay as they are.
+    static func isDark(enabled: Bool, colorScheme: ColorScheme, hasPDFBackground: Bool) -> Bool {
+        enabled && colorScheme == .dark && !hasPDFBackground
+    }
+
+    /// The color a stored color is shown in. PencilKit converts ink on a dark canvas the same way:
+    /// lightness flips, so black shows as white, while hues such as red stay.
+    static func shown(_ stored: UIColor, dark: Bool) -> UIColor {
+        let color = stored.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        return dark ? PKInkingTool.convertColor(color, from: .light, to: .dark) : color
+    }
+
+    /// The color to store so that the page shows exactly the color that was picked.
+    static func stored(_ picked: UIColor, dark: Bool) -> UIColor {
+        let color = picked.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        return dark ? PKInkingTool.convertColor(color, from: .dark, to: .light) : color
     }
 }
 

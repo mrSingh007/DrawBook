@@ -19,9 +19,11 @@ enum PageRenderer {
         }
     }
 
+    /// `dark` matches a page shown with dark pages on. Exports and AI page images are always white paper.
     static func thumbnail(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = [],
-                          imageDirectory: URL? = nil) -> UIImage {
-        image(drawing: drawing, paper: paper, backgroundURL: backgroundURL, shapes: shapes, imageDirectory: imageDirectory, scale: 0.4)
+                          imageDirectory: URL? = nil, dark: Bool = false) -> UIImage {
+        image(drawing: drawing, paper: paper, backgroundURL: backgroundURL, shapes: shapes, imageDirectory: imageDirectory,
+              scale: 0.4, dark: dark)
     }
 
     static func png(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape] = [],
@@ -67,10 +69,10 @@ enum PageRenderer {
     }
 
     /// Drawn by the on-screen paper view and every export, so guides and ink align.
-    static func drawBackground(paper: PaperStyle, backgroundURL: URL?, in context: CGContext) {
+    static func drawBackground(paper: PaperStyle, backgroundURL: URL?, dark: Bool = false, in context: CGContext) {
         context.saveGState()
         defer { context.restoreGState() }
-        context.setFillColor(UIColor.white.cgColor)
+        context.setFillColor((dark ? PageAppearance.darkPaper : .white).cgColor)
         context.fill(pageBounds)
         if let url = backgroundURL,
            let document = CGPDFDocument(url as CFURL), let page = document.page(at: 1) {
@@ -81,7 +83,8 @@ enum PageRenderer {
             return
         }
 
-        let guide = UIColor(red: 0.79, green: 0.83, blue: 0.82, alpha: 0.65)
+        let guide = dark ? UIColor(red: 0.42, green: 0.47, blue: 0.45, alpha: 0.65)
+            : UIColor(red: 0.79, green: 0.83, blue: 0.82, alpha: 0.65)
         context.setStrokeColor(guide.cgColor)
         context.setFillColor(guide.cgColor)
         context.setLineWidth(0.65)
@@ -94,7 +97,9 @@ enum PageRenderer {
                 context.addLine(to: CGPoint(x: pageSize.width - 32, y: y))
             }
             context.strokePath()
-            context.setStrokeColor(UIColor(red: 0.86, green: 0.63, blue: 0.60, alpha: 0.5).cgColor)
+            let margin = dark ? UIColor(red: 0.66, green: 0.40, blue: 0.37, alpha: 0.6)
+                : UIColor(red: 0.86, green: 0.63, blue: 0.60, alpha: 0.5)
+            context.setStrokeColor(margin.cgColor)
             context.move(to: CGPoint(x: 76, y: 32))
             context.addLine(to: CGPoint(x: 76, y: pageSize.height - 32))
             context.strokePath()
@@ -118,25 +123,25 @@ enum PageRenderer {
     }
 
     /// PencilKit renders ink for the current traits, which follow the iPad's dark mode outside
-    /// view drawing and would turn black ink white. Pages are white paper in every theme.
-    private static func inkImage(_ drawing: PKDrawing, scale: CGFloat) -> UIImage {
+    /// view drawing and would turn black ink white on white paper. Only a dark page wants that.
+    private static func inkImage(_ drawing: PKDrawing, scale: CGFloat, dark: Bool = false) -> UIImage {
         var image = UIImage()
-        UITraitCollection.current.modifyingTraits { $0.userInterfaceStyle = .light }.performAsCurrent {
+        UITraitCollection.current.modifyingTraits { $0.userInterfaceStyle = dark ? .dark : .light }.performAsCurrent {
             image = drawing.image(from: pageBounds, scale: scale)
         }
         return image
     }
 
     private static func image(drawing: PKDrawing, paper: PaperStyle, backgroundURL: URL?, shapes: [NoteShape],
-                              imageDirectory: URL?, scale: CGFloat) -> UIImage {
+                              imageDirectory: URL?, scale: CGFloat, dark: Bool = false) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = true
         return UIGraphicsImageRenderer(size: pageSize, format: format).image { output in
-            drawBackground(paper: paper, backgroundURL: backgroundURL, in: output.cgContext)
-            ShapeRenderer.drawImages(shapes, in: output.cgContext, directory: imageDirectory)
-            inkImage(drawing, scale: max(scale, 1)).draw(in: pageBounds)
-            ShapeRenderer.draw(shapes, in: output.cgContext)
+            drawBackground(paper: paper, backgroundURL: backgroundURL, dark: dark, in: output.cgContext)
+            ShapeRenderer.drawImages(shapes, in: output.cgContext, directory: imageDirectory, dark: dark)
+            inkImage(drawing, scale: max(scale, 1), dark: dark).draw(in: pageBounds)
+            ShapeRenderer.draw(shapes, in: output.cgContext, dark: dark)
         }
     }
 

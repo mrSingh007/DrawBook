@@ -21,14 +21,15 @@ Native iPad simulator screenshots with fictional sample notebooks.
 - Use ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, and crayon brushes. Reed pen is available on iPadOS 26 or later.
 - Adjust each pen's color and width; erase with a variable-size rubber; use lasso and ruler.
 - Add editable rectangles, ellipses, triangles, lines, and arrows. Move, resize, rotate, fill, duplicate, and partially erase shapes.
-- Use **Add Text** for typed labels and multiline notes. Select a text box in Shapes mode to edit its contents, color, or font size.
-- Use **Add Image** to place a picture from Photos or Files on a page. Images sit beneath your ink so you can write on them. In Shapes mode you can move, resize (proportions are kept), rotate, duplicate, or delete them. In Pencil mode, tap an image to select it before dragging it with a finger; a finger on an unselected image, or on a selected one that fills the page, moves the page instead. The eraser leaves images untouched.
+- Use **Add Text** for typed labels and multiline notes. Select a text box in Shapes mode to edit its contents, color, or font size. Drag its corner to resize it; the text size adjusts to fill the box.
+- Use **Add Image** to place a picture from Photos or Files on a page. Images sit beneath your ink so you can write on them. In Shapes mode you can move, resize (proportions are kept), rotate, duplicate, or delete them. The eraser leaves images untouched.
 - Use optional **Drawing AI** to read handwriting, add sketches or text, and edit the current page.
 - Point with a temporary red laser that disappears after three seconds and never enters saved notes or exports.
-- Undo and redo on the current page, pinch to zoom, and drag to move the page (one finger in Pencil mode, two with Touch drawing). Drag beyond a page edge to turn pages.
+- Undo and redo on the current page and pinch to zoom. Drag beyond a page edge to turn pages.
+- **Touch to Scroll** in the top bar is on by default: one finger moves the page and never draws. Tap a shape, text box, or image before moving it with a finger. Turn it off to draw with a finger; two fingers then move the page.
 - Import PDFs, export a page as PNG or a notebook as PDF, and export/restore editable backups.
 - Save automatically, with visible save errors and retry controls.
-- Choose **Default**, **Dark**, or **Light** under **Appearance** in the library sidebar. Default follows the iPad's setting. Pages stay white paper in every appearance, and so do exports.
+- Choose **Default**, **Dark**, or **Light** under **Appearance** in the library sidebar. Default follows the iPad's setting. Turn on **Dark pages** there, or in the page menu, to show dark paper with light ink in dark appearance. Only the display changes: notes are stored for white paper, exports and images for Drawing AI stay white, and imported PDFs keep their own colors.
 
 ## Get started
 
@@ -52,12 +53,12 @@ A free Apple Account can be used for personal device testing; free provisioning 
 ### Your first notebook
 
 1. Choose **New notebook**, give it a title, and select a cover and paper style.
-2. Write with a stylus recognized by iPadOS. For a mouse, finger, or touch-based stylus, enable **Touch drawing** in the page menu.
+2. Write with a stylus recognized by iPadOS. For a mouse, finger, or touch-based stylus, turn off **Touch to Scroll** in the top bar.
 3. Choose a pen, then tap the color circle or size control to adjust it.
 4. Use **Show pages** for page thumbnails and the page menu to add pages or change paper.
 5. Use **Share → Editable notebook backup** regularly to protect your work.
 
-Pressure, tilt, buttons, and palm rejection depend on your hardware. Touch drawing provides less palm rejection than Pencil mode.
+Pressure, tilt, buttons, and palm rejection depend on your hardware. Palm rejection is less effective with Touch to Scroll off.
 
 ## Drawing AI
 
@@ -78,7 +79,7 @@ The iPad simulator preview shows the chat panel over the editor with a fictional
 
 **What gets shared.** When you tap **Send**, DrawBook sends your prompt, recent conversation, and a short page summary to the selected provider. If the agent reads the current page with `get_page_state`, the tool result also includes the page's content as data: editable objects, the position and size of images (not their pixels), simplified stroke data, and handwriting recognized on your device by Apple Vision. Drawing AI can move, resize, rotate, or remove an image, but can't add one. The agent changes the page with `apply_patch` and empties it with `clear_page`. Provider API keys are stored in Keychain.
 
-**Page images.** **Send Page as Image to AI** is off by default and saved separately per provider. If you enable it for a model with vision, the agent can request a 768 × 1024 JPEG of the current page with an optional coordinate grid. The image shows the page as you see it, with everything on it, including handwriting, drawings, text, photos, and imported PDFs. Leave page images off for pages with content you don't want to send. Requests include up to two recent page images from the current turn. DrawBook drops the images from conversation history.
+**Page images.** **Send Page as Image to AI** is off by default and saved separately per provider. If you enable it for a model with vision, the agent can request a 768 × 1024 JPEG of the current page with an optional coordinate grid. The image shows the page with everything on it, including handwriting, drawings, text, photos, and imported PDFs. Leave page images off for pages with content you don't want to send. Requests include up to two recent page images from the current turn. DrawBook drops the images from conversation history.
 
 **How edits work.** Drawing AI receives the current page as JSON, can reread its working copy with `get_page_state`, and proposes changes through `apply_patch` (RFC 6902 JSON Patch). DrawBook validates each patch and returns errors the model can use to revise its changes. At the end of the turn, DrawBook applies the changes as one edit.
 

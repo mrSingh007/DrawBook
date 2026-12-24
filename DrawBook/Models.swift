@@ -110,6 +110,8 @@ struct ShapeErasureMask: Codable, Equatable {
 }
 
 struct NoteShape: Codable, Identifiable, Equatable {
+    static let fontSizes: ClosedRange<Double> = 6...144
+
     var id = UUID()
     var kind: ShapeKind
     var frame: CGRect
@@ -180,7 +182,7 @@ struct NoteShape: Codable, Identifiable, Equatable {
             guard let text else { return false }
             return text.utf8.count <= 4_000
                 && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && (6...144).contains(fontSize)
+                && Self.fontSizes.contains(fontSize)
         case .path:
             guard (2...101).contains(points.count), let first = points.first else { return false }
             return points.allSatisfy { (0...1).contains($0.x) && (0...1).contains($0.y) }
