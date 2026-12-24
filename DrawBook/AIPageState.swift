@@ -119,6 +119,8 @@ final class AIPageState {
         var imageDirectory: URL? = nil
     }
 
+    private static let darkPageNote = "The user sees dark paper: black shows as white, white as black, dark colors as light ones; hues stay. Colors here are for white paper, so use #000000 for what the user calls white and #FFFFFF for black."
+
     enum PointDetail: String { case sketches, all, none }
 
     private struct Ink {
@@ -229,7 +231,7 @@ final class AIPageState {
             "ink": .object(inkMap)
         ]
         if info.shownDark {
-            document["display"] = .string("The user sees dark paper: black shows as white, white as black, dark colors as light ones; hues stay. Colors here are for white paper, so use #000000 for what the user calls white and #FFFFFF for black.")
+            document["display"] = .string(Self.darkPageNote)
         }
         if omitted > 0 {
             document["notes"] = .string("Points omitted for \(omitted) strokes (handwriting is described by text). Call get_page_state with include_points \"all\" to see them.")
@@ -1159,7 +1161,7 @@ extension AIPageState {
 
     /// What the agent knows before reading the page: enough to decide whether it needs to.
     var summary: JSONValue {
-        [
+        var value: JSONObject = [
             "revision": .number(Double(revision)),
             "page": .string("\(info.number) of \(info.count)"),
             "objects": .number(Double(objects.count)),
@@ -1167,6 +1169,8 @@ extension AIPageState {
             "handwritingLines": .number(Double(lines.count)),
             "selection": selectedKey.map(JSONValue.string) ?? .null
         ]
+        if info.shownDark { value["display"] = .string(Self.darkPageNote) }
+        return .object(value)
     }
 
     /// Run one tool call; the result is JSON for the model and the summary is for the chat UI.

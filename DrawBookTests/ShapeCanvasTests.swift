@@ -889,8 +889,9 @@ final class ShapeCanvasTests: XCTestCase {
         host.trackShapeDrag(.began, at: corner)
         host.trackShapeDrag(.changed, at: CGPoint(x: corner.x + 10, y: corner.y + 10))
         // The text starts at the top right of a box turned by 90 degrees.
-        XCTAssertEqual(ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds.maxX, bounds.maxX, accuracy: 0.5)
         let dragged = ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds
+        XCTAssertEqual(dragged.maxX, corner.x + 10, accuracy: 0.5, "The handle follows the finger")
+        XCTAssertEqual(dragged.maxY, corner.y + 10, accuracy: 0.5, "The handle follows the finger")
         host.trackShapeDrag(.ended, at: corner)
         let closed = ShapeRenderer.path(for: try XCTUnwrap(host.shapes.first)).bounds
         XCTAssertLessThan(closed.width, dragged.width - 50, "The box closed around its text")

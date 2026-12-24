@@ -101,8 +101,8 @@ enum ShapeRenderer {
         return Double(low) / 2
     }
 
-    /// Whether every word fits on a line of its own, so none is broken in the middle. Longer
-    /// runs, such as links, may break: they must not shrink the rest of the text.
+    /// Whether every word fits on a line of its own, so none is broken in the middle. Runs
+    /// of over 30 characters, as in long links, may break: they must not shrink the rest of the text.
     static func wordsFit(_ text: String, width: CGFloat, fontSize: Double) -> Bool {
         wordWidths(text, fontSize: fontSize).values.allSatisfy { $0 <= width }
     }

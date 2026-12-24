@@ -847,14 +847,8 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         // At the smallest size the box can't get lower than its text, which would be cut off.
         let needed = ShapeRenderer.textHeight(text, width: box.width, fontSize: shape.fontSize)
         shape.frame.size.height = max(box.height, needed)
-        anchor(&shape, to: original)
+        shape.frame = bounded(shape.frame)
         return true
-    }
-    /// Keeps the top left corner of a resized box where it was, also when the box is rotated:
-    /// rotation turns around the center, which moves with the size.
-    private func anchor(_ shape: inout NoteShape, to original: NoteShape) {
-        let corner = ShapeRenderer.rotatedOrigin(of: original), moved = ShapeRenderer.rotatedOrigin(of: shape)
-        shape.frame = bounded(shape.frame.offsetBy(dx: corner.x - moved.x, dy: corner.y - moved.y))
     }
     func finishShapeGesture() {
         finishErasing()
@@ -864,9 +858,14 @@ final class PaperCanvasHost: UIView, PKCanvasViewDelegate, UIGestureRecognizerDe
         var changed = shapes
         // The box follows the touch while dragging, then closes around its text.
         if gestureIsResize, let index = changed.firstIndex(where: { $0.id == selectedID && $0.kind == .text }) {
+            // Close toward the text's corner. The page end can have pushed an upright box up during
+            // the drag, so that one returns to where it was. A rotated box turns around its center,
+            // which moves with the size, so its text stays where the drag left it.
+            let corner = ShapeRenderer.rotatedOrigin(of: changed[index].rotation == 0 ? original[index] : changed[index])
             fitText(&changed[index])
-            anchor(&changed[index], to: original[index])
-            // Without this, rounding in the rotation could leave a change nobody can see.
+            let moved = ShapeRenderer.rotatedOrigin(of: changed[index])
+            changed[index].frame = bounded(changed[index].frame.offsetBy(dx: corner.x - moved.x, dy: corner.y - moved.y))
+            // A box that closed to its old size has not been resized.
             if changed[index].frame.size == original[index].frame.size, changed[index].fontSize == original[index].fontSize {
                 changed[index] = original[index]
             }
