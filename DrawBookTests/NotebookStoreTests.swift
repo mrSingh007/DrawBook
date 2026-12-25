@@ -304,6 +304,14 @@ final class PageRendererTests: XCTestCase {
     }
 
     @MainActor
+    func testPagesIgnoreAppearanceSwitchesInTheBackground() {
+        XCTAssertEqual(PageAppearance.followedScheme(app: .light, current: .dark, phase: .background), .dark)
+        XCTAssertEqual(PageAppearance.followedScheme(app: .light, current: .dark, phase: .inactive), .light, "The iPad turned light meanwhile")
+        XCTAssertEqual(PageAppearance.followedScheme(app: .light, current: .dark, phase: .active), .light)
+        XCTAssertEqual(PageAppearance.followedScheme(app: .dark, current: nil, phase: .background), .dark)
+    }
+
+    @MainActor
     func testDarkPageShowsBlackAsWhiteAndPickedColorsRoundTrip() throws {
         let shapes = [NoteShape(kind: .rectangle, frame: CGRect(x: 400, y: 600, width: 200, height: 200), filled: true),
                       NoteShape(kind: .text, frame: CGRect(x: 60, y: 600, width: 300, height: 200), text: "Dark", fontSize: 100)]

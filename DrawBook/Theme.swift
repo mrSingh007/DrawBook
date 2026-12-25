@@ -77,6 +77,13 @@ enum PageAppearance {
         enabled && colorScheme == .dark && !hasPDFBackground
     }
 
+    /// In the background iPadOS switches the app to light and back for its app switcher pictures.
+    /// A canvas that changes style while it renders can keep tiles that hide ink, so pages keep
+    /// their look there and catch up when the app returns.
+    static func followedScheme(app: ColorScheme, current: ColorScheme?, phase: ScenePhase) -> ColorScheme {
+        phase == .background ? current ?? app : app
+    }
+
     /// The color a stored color is shown in. PencilKit converts ink on a dark canvas the same way:
     /// lightness flips, so black shows as white, while hues such as red stay.
     static func shown(_ stored: UIColor, dark: Bool) -> UIColor {
