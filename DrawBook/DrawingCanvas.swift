@@ -1142,6 +1142,10 @@ final class PageCanvasView: PKCanvasView {
         super.init(frame: .zero)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    /// The canvas is first responder for undo only. Without an input view of its own, iPadOS
+    /// raises the on-screen keyboard over the page as soon as a toolbar menu opens.
+    private let noKeyboard = UIView()
+    override var inputView: UIView? { noKeyboard }
     override var undoManager: UndoManager? { usesNativeEraserUndo ? nativeEraserUndoManager : historyUndoManager }
     func clearNativeEraserHistory() { nativeEraserUndoManager.removeAllActions() }
     func setDrawingWithoutUndo(_ drawing: PKDrawing) {

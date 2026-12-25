@@ -21,6 +21,10 @@ struct LibraryView: View {
     @AppStorage(AppearanceMode.preferenceKey) private var appearance: AppearanceMode = .system
     @AppStorage(PageAppearance.preferenceKey) private var darkPages = false
 
+    private var sidebarShown: Binding<Bool> {
+        Binding(get: { columnVisibility != .detailOnly }, set: { columnVisibility = $0 ? .all : .detailOnly })
+    }
+
     private var filteredNotebooks: [Notebook] {
         store.notebooks.filter { notebook in
             (query.isEmpty || notebook.title.localizedCaseInsensitiveContains(query)) &&
@@ -82,34 +86,14 @@ struct LibraryView: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 290)
             .toolbar(.hidden, for: .navigationBar)
             // SwiftUI only honours sidebar-toggle removal on the sidebar column. While a notebook
-            // is open the editor supplies its own toggle so the leading buttons never reorder.
+            // is open, its page menu shows and hides the sidebar.
             .toolbar(removing: selection == nil ? nil : .sidebarToggle)
         } detail: {
             NavigationStack {
                 Group {
                     if let selection, store.notebook(id: selection) != nil {
-                        NotebookEditor(notebookID: selection)
+                        NotebookEditor(notebookID: selection, showSidebar: sidebarShown) { self.selection = nil }
                             .id(selection)
-                            .toolbar {
-                                // Fixed order in both states: [sidebar toggle] [← Back].
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button {
-                                        withAnimation {
-                                            columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
-                                        }
-                                    } label: {
-                                        Label(columnVisibility == .detailOnly ? "Show Sidebar" : "Hide Sidebar",
-                                              systemImage: "sidebar.left")
-                                    }
-                                }
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button { self.selection = nil } label: {
-                                        Label("Back", systemImage: "arrow.left")
-                                            .labelStyle(.titleAndIcon)
-                                    }
-                                    .accessibilityLabel("Back to Notebooks")
-                                }
-                            }
                     } else {
                         library
                     }
@@ -693,13 +677,13 @@ struct HelpSheet: View {
                 }
                 Section("Make yourself at home") {
                     Label("Handwrite, sketch, and annotate PDFs.", systemImage: "pencil.tip")
-                    Label("Choose an illustrated pen nib for ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, or crayon. Reed pen is available on iPadOS 26 or later. Tap the color circle or size button to adjust the selected tool.", systemImage: "paintpalette")
+                    Label("Choose an illustrated pen nib for ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, or crayon. Reed pen is available on iPadOS 26 or later. Tap the selected tool again, or the color circle, to adjust its size, opacity, and color. DrawBook remembers them for every notebook.", systemImage: "paintpalette")
                     Label("Pinch to zoom. With Touch to Scroll on, drag with one finger to move the page. Turn it off in the top bar to draw with a finger; two fingers then move the page.", systemImage: "hand.point.up.left")
                     Label("Choose Default, Dark, or Light under Appearance in the library sidebar. Turn on Dark pages there, or in the page menu, for dark paper with light ink. Imported PDFs, exports, and images for Drawing AI keep white paper.", systemImage: "circle.lefthalf.filled")
                 }
                 Section("Shapes") {
                     Text("Tap the Shapes tool to open its popup and add a rectangle, ellipse, triangle, line, or arrow. Tap a shape to select it, drag its body to move it, and drag the blue corner handle to resize it.")
-                    Text("The color circle and size button style the selected shape. Tap the trash button to delete it. Open the Shapes popup to change type, fill, and rotation or duplicate it. Choose Eraser and adjust its diameter with the size button to rub out parts of ink or shapes. Erasing can be undone while the page is open and stays saved in notebook backups.")
+                    Text("The color circle opens the color, opacity, and size of the selected shape. Tap the trash button to delete it. Open the Shapes popup to change type, fill, and rotation or duplicate it. Choose Eraser, and tap it again to adjust its diameter, to rub out parts of ink or shapes. Erasing can be undone while the page is open and stays saved in notebook backups.")
                     Text("Shapes respond to both the pencil and a finger. With Touch to Scroll on, tap a shape or text box before moving it with a finger; a finger drag anywhere else moves the page.")
                     Text("Drag the blue corner of a text box to resize it. The text size adjusts to fill the box.")
                 }

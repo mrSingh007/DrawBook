@@ -5,6 +5,12 @@ import Combine
 
 final class ShapeCanvasTests: XCTestCase {
     @MainActor
+    func testCanvasNeverAsksForTheOnScreenKeyboard() {
+        let host = PaperCanvasHost(pageID: UUID(), drawing: PKDrawing(), paper: .blank, backgroundURL: nil)
+        XCTAssertEqual(host.canvas.inputView?.bounds.height, 0, "An empty input view replaces the keyboard")
+    }
+
+    @MainActor
     func testAICanvasBatchChecksPageSnapshotAndUndoesAsOneEdit() throws {
         let pageID = UUID()
         let ink = sampleInk()

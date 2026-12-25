@@ -37,6 +37,9 @@ struct NotebookEditor: View {
     @State private var photoSelection: PhotosPickerItem?
     @State private var choosingImageFile = false
     let notebookID: UUID
+    /// Shows or hides the library sidebar beside the page.
+    @Binding var showSidebar: Bool
+    let onBack: () -> Void
 
     private var notebook: Notebook? { store.notebook(id: notebookID) }
     private var page: NotePage? { notebook?.pages.first { $0.id == currentPageID } }
@@ -50,13 +53,7 @@ struct NotebookEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ToolControls(mode: $mode, showPages: $showPages, controller: canvasController, darkPage: isDark(page)) { source in
-                switch source {
-                case .photos: choosingPhoto = true
-                case .files: choosingImageFile = true
-                }
-            }
-                .disabled(pageLoadError != nil)
+            topBar
             Divider()
             HStack(spacing: 0) {
                 if showPages { pageRail.frame(width: sizeClass == .compact ? 105 : 140) }
@@ -100,43 +97,8 @@ struct NotebookEditor: View {
         }
         .background(Theme.background)
         .navigationTitle(notebook?.title ?? "Notebook")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Toggle(isOn: touchToScroll) { Label("Touch to Scroll", systemImage: "hand.point.up.left") }
-                    .toggleStyle(.button)
-                    .help("Touch to Scroll: on, one finger moves the page. Off, one finger uses the selected tool.")
-                Menu {
-                    Button("Page as PNG image", systemImage: "photo") { export(.png) }
-                    Button("Entire notebook as PDF", systemImage: "doc.richtext") { export(.pdf) }
-                    Button("Editable notebook backup", systemImage: "externaldrive") { export(.backup) }
-                } label: { Label("Share or export", systemImage: "square.and.arrow.up") }
-                .disabled(pageLoadError != nil)
-                Menu {
-                    // A dark page needs the dark appearance, chosen in the library sidebar.
-                    if colorScheme == .dark {
-                        Toggle("Dark pages", systemImage: "moon", isOn: $darkPages)
-                            .disabled(page?.backgroundFile != nil)
-                    }
-                    Button("Add page", systemImage: "plus.rectangle.on.rectangle") { addPage() }
-                    Menu("Paper", systemImage: page?.paper.symbol ?? "rectangle") {
-                        ForEach(PaperStyle.allCases) { style in
-                            Button {
-                                if let page { store.setPaper(notebookID: notebookID, pageID: page.id, paper: style) }
-                            } label: {
-                                Label(style.title, systemImage: page?.paper == style ? "checkmark" : style.symbol)
-                            }
-                        }
-                    }
-                    .disabled(page?.backgroundFile != nil || pageLoadError != nil)
-                    Button("Rename notebook", systemImage: "pencil") { title = notebook?.title ?? ""; rename = true }
-                    Button("Clear page", systemImage: "eraser", role: .destructive) { confirmingClear = true }
-                        .disabled(pageLoadError != nil)
-                    Button("Delete page", systemImage: "trash", role: .destructive) { confirmingDelete = true }
-                        .disabled((notebook?.pages.count ?? 0) <= 1)
-                } label: { Label("Page options", systemImage: "ellipsis.circle") }
-            }
-        }
+        // The top bar replaces the navigation bar, so the page gets its height.
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             if currentPageID == nil, let first = notebook?.pages.first { loadPage(first.id) }
         }
@@ -192,6 +154,108 @@ struct NotebookEditor: View {
             Button("Cancel", role: .cancel) {}
             Button("Save") { store.renameNotebook(id: notebookID, title: title) }
         }
+    }
+
+    /// One row for navigation, tools, and page actions. A compact window gets a second row.
+    private var topBar: some View {
+        VStack(spacing: 0) {
+            if sizeClass == .compact {
+                HStack(spacing: 4) {
+                    navigationButtons
+                    Text(notebook?.title ?? "Notebook").font(.headline).foregroundStyle(Theme.ink)
+                        .lineLimit(1).frame(maxWidth: .infinity)
+                    pageActions
+                }
+                .frame(height: 44)
+                .avoidingWindowControls(.leading)
+            }
+            HStack(spacing: 4) {
+                if sizeClass != .compact {
+                    navigationButtons
+                    BarSeparator()
+                }
+                ToolControls(mode: $mode, controller: canvasController, darkPage: isDark(page)) { source in
+                    switch source {
+                    case .photos: choosingPhoto = true
+                    case .files: choosingImageFile = true
+                    }
+                }
+                .disabled(pageLoadError != nil)
+                if sizeClass != .compact {
+                    BarSeparator()
+                    pageActions
+                }
+            }
+            .frame(height: 52)
+            .avoidingWindowControls(sizeClass == .compact ? [] : .leading)
+        }
+        .padding(.horizontal, 12)
+        .background(Theme.surface.opacity(0.95), ignoresSafeAreaEdges: .top)
+    }
+
+    private var navigationButtons: some View {
+        HStack(spacing: 0) {
+            Button(action: onBack) { Image(systemName: "chevron.left").barIcon(width: 36) }
+                .accessibilityLabel("Back to Notebooks").help("Back to Notebooks")
+            Button { showPages.toggle() } label: {
+                Image(systemName: "sidebar.left").barIcon(width: 36, highlight: showPages ? Theme.accent : nil)
+            }
+            .accessibilityLabel(showPages ? "Hide pages" : "Show pages")
+            .help(showPages ? "Hide pages" : "Show pages")
+        }
+        .barStyle()
+        .fixedSize()
+    }
+
+    private var pageActions: some View {
+        HStack(spacing: 0) {
+            Toggle(isOn: touchToScroll) { Label("Touch to Scroll", systemImage: "hand.point.up.left") }
+                .toggleStyle(BarToggleStyle())
+                .help("Touch to Scroll: on, one finger moves the page. Off, one finger uses the selected tool.")
+            Menu {
+                Button("Page as PNG image", systemImage: "photo") { export(.png) }
+                Button("Entire notebook as PDF", systemImage: "doc.richtext") { export(.pdf) }
+                Button("Editable notebook backup", systemImage: "externaldrive") { export(.backup) }
+            } label: { barLabel("Share or export", symbol: "square.and.arrow.up") }
+            .help("Share or export")
+            .disabled(pageLoadError != nil)
+            Menu {
+                Section(notebook?.title ?? "Notebook") {
+                    // A dark page needs the dark appearance, chosen in the library sidebar.
+                    if colorScheme == .dark {
+                        Toggle("Dark pages", systemImage: "moon", isOn: $darkPages)
+                            .disabled(page?.backgroundFile != nil)
+                    }
+                    Button("Add page", systemImage: "plus.rectangle.on.rectangle") { addPage() }
+                    Menu("Paper", systemImage: page?.paper.symbol ?? "rectangle") {
+                        ForEach(PaperStyle.allCases) { style in
+                            Button {
+                                if let page { store.setPaper(notebookID: notebookID, pageID: page.id, paper: style) }
+                            } label: {
+                                Label(style.title, systemImage: page?.paper == style ? "checkmark" : style.symbol)
+                            }
+                        }
+                    }
+                    .disabled(page?.backgroundFile != nil || pageLoadError != nil)
+                    Button("Rename notebook", systemImage: "pencil") { title = notebook?.title ?? ""; rename = true }
+                    Button("Clear page", systemImage: "eraser", role: .destructive) { confirmingClear = true }
+                        .disabled(pageLoadError != nil)
+                    Button("Delete page", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+                        .disabled((notebook?.pages.count ?? 0) <= 1)
+                }
+                // A compact window shows one column at a time; there, Back leads to the library.
+                if sizeClass != .compact {
+                    Toggle("Library sidebar", systemImage: "sidebar.squares.left", isOn: $showSidebar.animation())
+                }
+            } label: { barLabel("Page options", symbol: "ellipsis.circle") }
+            .help("Page options")
+        }
+        .barStyle()
+        .fixedSize()
+    }
+
+    private func barLabel(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol).labelStyle(.iconOnly).barIcon(width: 36)
     }
 
     private func resetAIChat() {
@@ -512,5 +576,13 @@ private struct PagePreview: View {
             cache.store(rendered, for: key)
             image = rendered
         }
+    }
+}
+
+private extension View {
+    /// In a resized window, iPadOS 26 puts its close and resize buttons over the top leading corner.
+    @ViewBuilder
+    func avoidingWindowControls(_ edges: Edge.Set) -> some View {
+        if #available(iOS 26.0, *) { containerCornerOffset(edges, sizeToFit: true) } else { self }
     }
 }
