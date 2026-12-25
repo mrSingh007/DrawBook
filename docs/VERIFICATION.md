@@ -72,6 +72,15 @@ Version 1.3 (9) remembers the pen settings, puts navigation and tools in one bar
 - 146 regression cases passed on an iPad simulator. No physical iPad was used for this version.
 - The editor and Drawing AI screenshots were captured again in the simulator with fictional content, without a network request or saved API key.
 
+## Version 1.3.1
+
+Version 1.3.1 (10) fixes ink missing on dark pages. A user reported that part of a dark page sometimes hides the ink, until dark pages are turned off and on. Checked on 25 December 2026:
+
+- With Appearance set to Default on a dark iPad, iPadOS switches the app to light and back in the background for its app switcher pictures, and the page switched along. A PencilKit canvas that changes style while it renders can keep outdated tiles: in the simulator, 10 of 47 pages switched during rendering had a rectangle in which black ink stayed black on dark paper. The saved ink was never affected.
+- The page now keeps its look in the background and catches up when the app returns. In the simulator, it switched four times during two trips to the background before the change and not at all after it; it still follows when the iPad itself turned light in the meantime. Switching a page that has finished rendering left no such rectangle in 69 runs.
+- In the user's picture the rectangle was empty instead of black. That exact look was not reproduced in the simulator, so the fix still needs a check on a physical iPad.
+- A regression test covers which appearance a page follows. 147 regression cases passed on an iPad simulator.
+
 ## Remaining hardware checks
 
 Before distributing a signed release, check on a physical iPad:
@@ -80,6 +89,8 @@ Before distributing a signed release, check on a physical iPad:
 2. Drawing, zooming, two-finger page turns, undo/redo, and background/resume with saved notes intact.
    Move and resize a shape with a finger with Touch to Scroll on (after tapping it) and off. With it off, a finger
    laser trail starts where the finger touches down; with it on, the laser follows only the pencil.
+   With dark pages on and Appearance set to Default on a dark iPad, leave the app and return several times; all ink
+   stays visible and new strokes show everywhere.
 3. PDF import, image import from Photos and Files, PNG/PDF export, and editable backup/restore through Files, in light and dark appearance.
 4. Reinstalling over an existing installation with its original signing team and Bundle Identifier.
 5. Compact layouts and larger accessibility text sizes on the devices you intend to support.

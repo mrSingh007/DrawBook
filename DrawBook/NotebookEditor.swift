@@ -8,6 +8,8 @@ struct NotebookEditor: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorScheme) private var colorScheme
+    /// The appearance the page follows; see `PageAppearance.followedScheme`.
+    @State private var pageColorScheme: ColorScheme?
     @AppStorage("fingerDrawing") private var fingerDrawing = false
     @AppStorage(PageAppearance.preferenceKey) private var darkPages = false
     @StateObject private var canvasController = CanvasController()
@@ -45,13 +47,24 @@ struct NotebookEditor: View {
     private var page: NotePage? { notebook?.pages.first { $0.id == currentPageID } }
     private var pageIndex: Int { notebook?.pages.firstIndex { $0.id == currentPageID } ?? 0 }
     private func isDark(_ page: NotePage?) -> Bool {
-        PageAppearance.isDark(enabled: darkPages, colorScheme: colorScheme, hasPDFBackground: page?.backgroundFile != nil)
+        PageAppearance.isDark(enabled: darkPages, colorScheme: pageColorScheme ?? colorScheme, hasPDFBackground: page?.backgroundFile != nil)
     }
     /// The stored setting is the opposite, so existing installations keep their choice.
     private var touchToScroll: Binding<Bool> { Binding(get: { !fingerDrawing }, set: { fingerDrawing = !$0 }) }
     private var saveFailed: Bool { inkSaveFailed || shapeSaveFailed }
 
     var body: some View {
+        editor
+            .onChange(of: colorScheme, initial: true) { _, scheme in
+                pageColorScheme = PageAppearance.followedScheme(app: scheme, current: pageColorScheme, phase: scenePhase)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                pageColorScheme = PageAppearance.followedScheme(app: colorScheme, current: pageColorScheme, phase: phase)
+            }
+    }
+
+    /// Kept apart from `body` so the compiler can type-check both quickly.
+    private var editor: some View {
         VStack(spacing: 0) {
             topBar
             Divider()
