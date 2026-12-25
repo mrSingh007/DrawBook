@@ -72,9 +72,9 @@ Version 1.3 (9) remembers the pen settings, puts navigation and tools in one bar
 - 146 regression cases passed on an iPad simulator. No physical iPad was used for this version.
 - The editor and Drawing AI screenshots were captured again in the simulator with fictional content, without a network request or saved API key.
 
-## After version 1.3
+## Version 1.3.1
 
-A user reported that part of a dark page sometimes hides the ink, until dark pages are turned off and on. Checked on 25 December 2026:
+Version 1.3.1 (10) fixes ink missing on dark pages. A user reported that part of a dark page sometimes hides the ink, until dark pages are turned off and on. Checked on 25 December 2026:
 
 - With Appearance set to Default on a dark iPad, iPadOS switches the app to light and back in the background for its app switcher pictures, and the page switched along. A PencilKit canvas that changes style while it renders can keep outdated tiles: in the simulator, 10 of 47 pages switched during rendering had a rectangle in which black ink stayed black on dark paper. The saved ink was never affected.
 - The page now keeps its look in the background and catches up when the app returns. In the simulator, it switched four times during two trips to the background before the change and not at all after it; it still follows when the iPad itself turned light in the meantime. Switching a page that has finished rendering left no such rectangle in 69 runs.
