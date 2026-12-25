@@ -19,7 +19,7 @@ Native iPad simulator screenshots with fictional sample notebooks.
 - Organize notebooks with five cover colors, title search, recent sorting, rename, and duplication.
 - Write on blank, ruled, grid, or dotted paper, with multiple pages per notebook.
 - Use ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, and crayon brushes. Reed pen is available on iPadOS 26 or later.
-- Adjust each pen's color and width; erase with a variable-size rubber; use lasso and ruler.
+- Adjust each pen's color, opacity, and size: tap the selected pen again, or the color circle. DrawBook remembers the last pen and every pen's settings for all notebooks. Erase with a variable-size rubber; use lasso and ruler.
 - Add editable rectangles, ellipses, triangles, lines, and arrows. Move, resize, rotate, fill, duplicate, and partially erase shapes.
 - Use **Add Text** for typed labels and multiline notes. Select a text box in Shapes mode to edit its contents, color, or font size. Drag its corner to resize it; the text size adjusts to fill the box.
 - Use **Add Image** to place a picture from Photos or Files on a page. Images sit beneath your ink so you can write on them. In Shapes mode you can move, resize (proportions are kept), rotate, duplicate, or delete them. The eraser leaves images untouched.
@@ -54,7 +54,7 @@ A free Apple Account can be used for personal device testing; free provisioning 
 
 1. Choose **New notebook**, give it a title, and select a cover and paper style.
 2. Write with a stylus recognized by iPadOS. For a mouse, finger, or touch-based stylus, turn off **Touch to Scroll** in the top bar.
-3. Choose a pen, then tap the color circle or size control to adjust it.
+3. Choose a pen, then tap it again, or tap the color circle, to adjust its size, opacity, and color.
 4. Use **Show pages** for page thumbnails and the page menu to add pages or change paper.
 5. Use **Share → Editable notebook backup** regularly to protect your work.
 
@@ -143,6 +143,7 @@ The XCTest suite covers persistence, failed-write recovery, malformed imports, c
 | `DrawBook/NotebookEditor.swift` | Page navigation, saving, and sharing |
 | `DrawBook/DrawingCanvas.swift` | PencilKit input, erasing, zoom, and undo |
 | `DrawBook/ToolControls.swift` | Drawing tools and style controls |
+| `DrawBook/ToolSettings.swift` | Pens and the remembered tool settings |
 | `DrawBook/NotebookStore.swift` | Local persistence, validation, backup/restore |
 | `DrawBook/PageRenderer.swift` | Paper, PDF backgrounds, and exports |
 | `DrawBook/ShapeRenderer.swift` | Editable shape geometry, image, and object rendering |

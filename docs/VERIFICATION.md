@@ -60,6 +60,18 @@ Version 1.2 (8) adds dark pages, a Touch to Scroll button, and text that adjusts
 - XCUITest on the iPad Pro 11-inch and iPad Air 13-inch simulators: switching dark pages on an open page with ink, highlighter, and a shape; drawing and erasing on it; color picker and page thumbnails.
 - 142 regression cases passed on iPad simulators with iPadOS 27.2. No physical iPad was used for this version.
 
+## Version 1.3
+
+Version 1.3 (9) remembers the pen settings, puts navigation and tools in one bar, and opens the options beneath the selected tool. Checked on 25 December 2026:
+
+- The last pen, the color, opacity, and size of each pen, the eraser size, and the shape settings are kept on the device for all notebooks. Regression tests cover saving, reading back, and damaged values, and fail with saving removed, with the eraser remembered as a pen, or with one damaged pen resetting the others. In XCUITest a pen set to 12 points and 50% opacity kept both in a new notebook and after a restart.
+- XCUITest on the iPad Air 11-inch simulator: the first tap selects a tool and the second opens its options beneath it; a new color keeps the opacity.
+- In portrait on the iPad mini simulator, an arrow at the edge of the bar shows that more tools follow and pages through them. Edit Text and Delete for a selected object stay in sight.
+- In a 375-point-wide window the bar has two rows, and the back button lies beside the window controls and works. The remembered pen is in clear sight after resizing and reopening, and paging from one end to the other showed all nine tools checked, in both directions. XCUITest could not set a window width between that and full screen, so none was checked.
+- Opening a toolbar menu raised the on-screen keyboard over the page, in 1.2 as well. The canvas no longer asks for a keyboard: XCUITest counted one keyboard in 1.2 and none in 1.3, and typing in Add Text still works. A regression test covers it.
+- 146 regression cases passed on an iPad simulator. No physical iPad was used for this version.
+- The editor and Drawing AI screenshots were captured again in the simulator with fictional content, without a network request or saved API key.
+
 ## Remaining hardware checks
 
 Before distributing a signed release, check on a physical iPad:
