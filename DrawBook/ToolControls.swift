@@ -581,6 +581,11 @@ struct ToolControls: View {
                     path.addLines(points)
                     context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
                 }
+                /// Edged, so white ink shows on a light body and black ink on a dark one.
+                func band(_ points: [CGPoint]) {
+                    line(points, color: outline, width: 5)
+                    line(points, color: color, width: 3)
+                }
                 switch brush {
                 case .pen:
                     // A slim metal cone with a visible ball, unlike the split nib of the fountain pen.
@@ -600,14 +605,14 @@ struct ToolControls: View {
                 case .monoline:
                     polygon([CGPoint(x: 13.5, y: 3), CGPoint(x: 21, y: 19), CGPoint(x: 21, y: 32), CGPoint(x: 6, y: 32), CGPoint(x: 6, y: 19)], fill: casing)
                     line([CGPoint(x: 8, y: 18), CGPoint(x: 19, y: 18)], color: detail)
-                    line([CGPoint(x: 7, y: 28), CGPoint(x: 20, y: 28)], color: color, width: 3)
+                    band([CGPoint(x: 8.5, y: 27), CGPoint(x: 18.5, y: 27)])
                 case .marker:
                     polygon([CGPoint(x: 8, y: 1), CGPoint(x: 19, y: 1), CGPoint(x: 19, y: 8), CGPoint(x: 22, y: 13), CGPoint(x: 22, y: 32), CGPoint(x: 5, y: 32), CGPoint(x: 5, y: 13), CGPoint(x: 8, y: 8)], fill: color)
                     line([CGPoint(x: 8, y: 7), CGPoint(x: 19, y: 7)])
                     line([CGPoint(x: 6, y: 14), CGPoint(x: 21, y: 14)])
                 case .reed:
                     polygon([CGPoint(x: 8, y: 4), CGPoint(x: 19, y: 1), CGPoint(x: 19, y: 15), CGPoint(x: 22, y: 20), CGPoint(x: 22, y: 32), CGPoint(x: 5, y: 32), CGPoint(x: 5, y: 20), CGPoint(x: 8, y: 15)], fill: casing)
-                    line([CGPoint(x: 9, y: 12), CGPoint(x: 18, y: 12)], color: color, width: 3)
+                    band([CGPoint(x: 10.5, y: 12), CGPoint(x: 16.5, y: 12)])
                     line([CGPoint(x: 6, y: 22), CGPoint(x: 21, y: 22)], color: .gray)
                 case .pencil:
                     let wood = Color(red: 1, green: 0.77, blue: 0.60)
