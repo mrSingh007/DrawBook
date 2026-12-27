@@ -81,6 +81,14 @@ Version 1.3.1 (10) fixes ink missing on dark pages. A user reported that part of
 - In the user's picture the rectangle was empty instead of black. That exact look was not reproduced in the simulator, so the fix still needs a check on a physical iPad.
 - A regression test covers which appearance a page follows. 147 regression cases passed on an iPad simulator.
 
+## Unreleased
+
+The pen icons in the toolbar follow light and dark appearance. A user reported dark pen icons in light mode that also look larger than the other tools. Checked on 27 December 2026:
+
+- The bodies of five pens had one fixed dark color. They are now light on the light toolbar and stay dark on the dark one, and all pen icons are 26 instead of 34 points tall, close to the symbols beside them. The tap area is unchanged.
+- Compared on screenshots of the whole bar in light and dark appearance on the iPad (A16) simulator with iPadOS 27.3.
+- A regression test covers the body color of these pens in both appearances and fails with the fixed color. 148 regression cases passed on the same simulator. No physical iPad was used.
+
 ## Remaining hardware checks
 
 Before distributing a signed release, check on a physical iPad:
