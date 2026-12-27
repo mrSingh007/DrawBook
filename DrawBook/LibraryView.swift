@@ -38,7 +38,11 @@ struct LibraryView: View {
         filter != .pdfs || notebook.pages.contains { $0.backgroundFile != nil }
     }
 
-    private struct SearchScope: Equatable { let query: String; let filter: LibraryFilter }
+    /// A change to any of these starts the page search again.
+    private struct SearchScope: Equatable { let query: String; let filter: LibraryFilter; let titles: [UUID: String] }
+    private var searchScope: SearchScope {
+        SearchScope(query: query, filter: filter, titles: Dictionary(store.notebooks.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }))
+    }
 
     private func searchPages() async {
         await pageSearch.search(query, in: store.notebooks.filter(isInFilter), store: store)
@@ -291,7 +295,7 @@ struct LibraryView: View {
             .padding(.horizontal, sizeClass == .compact ? 20 : 30)
         }
         .background(Theme.background)
-        .task(id: SearchScope(query: query, filter: filter)) { await searchPages() }
+        .task(id: searchScope) { await searchPages() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Import PDF or backup", systemImage: "square.and.arrow.down") { importing = true }

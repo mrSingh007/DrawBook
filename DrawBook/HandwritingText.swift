@@ -36,6 +36,8 @@ struct HandwritingTextSheet: View {
     let addToPage: (String) -> Void
     @State private var text: String?
     @State private var copied = false
+    @State private var failed = false
+    @State private var attempt = 0
 
     private var content: String { (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private var fitsPage: Bool {
@@ -46,7 +48,15 @@ struct HandwritingTextSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if text == nil {
+                if failed {
+                    ContentUnavailableView {
+                        Label("Handwriting couldn't be read", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text("Your page is unchanged.")
+                    } actions: {
+                        Button("Try Again") { failed = false; attempt += 1 }.buttonStyle(.borderedProminent)
+                    }
+                } else if text == nil {
                     ProgressView("Reading handwriting on this iPad…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if text == "" {
                     ContentUnavailableView("No handwriting recognized", systemImage: "text.viewfinder",
@@ -60,10 +70,12 @@ struct HandwritingTextSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
-        .task {
+        .task(id: attempt) {
             guard text == nil else { return }
-            let lines = await HandwritingRecognizer.recognize(drawing)
-            if !Task.isCancelled { text = HandwritingRecognizer.text(from: lines) }
+            let lines = await HandwritingRecognizer.recognizeIfPossible(drawing)
+            guard !Task.isCancelled else { return }
+            text = lines.map(HandwritingRecognizer.text(from:))
+            failed = lines == nil
         }
     }
 
@@ -100,7 +112,8 @@ struct HandwritingTextSheet: View {
 @MainActor
 final class PageSearch: ObservableObject {
     struct Match: Identifiable, Equatable {
-        var id: UUID { pageID }
+        /// Copied and restored notebooks keep their page IDs, so a page ID alone can appear twice.
+        var id: String { "\(notebookID)/\(pageID)" }
         let notebookID: UUID
         let pageID: UUID
         let title: String

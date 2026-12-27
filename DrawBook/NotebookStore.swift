@@ -203,8 +203,9 @@ final class NotebookStore: ObservableObject {
         // A failed or cancelled reading isn't saved, so the next search tries again.
         guard let lines = await HandwritingRecognizer.recognizeIfPossible(drawing) else { return [] }
         let rows = HandwritingRecognizer.rows(from: lines)
-        // The page may be gone by now.
-        guard notebook(id: notebookID)?.pages.contains(where: { $0.id == pageID }) == true else { return rows }
+        // The page may be gone or its ink changed by now.
+        guard let current = try? fileManager.attributesOfItem(atPath: ink.path), current[.modificationDate] as? Date == date,
+              current[.size] as? Int == size, notebook(id: notebookID)?.pages.contains(where: { $0.id == pageID }) == true else { return rows }
         if let data = try? JSONEncoder().encode(SavedHandwriting(inkDate: date, inkSize: size, rows: rows)) { try? write(data, to: url) }
         return rows
     }
@@ -257,6 +258,8 @@ final class NotebookStore: ObservableObject {
         let key = drawingKey(notebookID, pageID)
         do {
             try write(encodeDrawing(drawing), to: destination)
+            // Erased words shouldn't stay behind as recognized text.
+            try? fileManager.removeItem(at: handwritingURL(notebookID: notebookID, pageID: pageID))
             try update(notebookID) { _ in }
             unsavedDrawings.removeValue(forKey: key)
         } catch {

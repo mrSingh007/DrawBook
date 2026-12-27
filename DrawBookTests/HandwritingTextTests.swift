@@ -42,6 +42,7 @@ final class HandwritingTextTests: XCTestCase {
 
         try store.saveDrawing(PKDrawing(strokes: [stroke(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 300, y: 500)),
                                                   stroke(from: CGPoint(x: 10, y: 90), to: CGPoint(x: 90, y: 10))]), notebookID: id, pageID: pageID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: saved.path))
         let changed = await store.handwriting(notebookID: id, pageID: pageID)
         XCTAssertNotEqual(changed.map(\.text), ["Garden plan"])
 
@@ -67,6 +68,22 @@ final class HandwritingTextTests: XCTestCase {
         XCTAssertEqual(search.matches, [])
         await search.search("absent", in: store.notebooks, store: store)
         XCTAssertEqual(search.matches, [])
+    }
+
+    @MainActor
+    func testSearchTellsACopiedNotebookFromTheOriginal() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = NotebookStore(rootURL: folder)
+        let id = try XCTUnwrap(store.createNotebook(title: "Original", cover: .sage, paper: .blank))
+        let pageID = try XCTUnwrap(store.notebook(id: id)?.pages.first?.id)
+        try store.saveShapes([NoteShape(kind: .text, frame: CGRect(x: 0, y: 0, width: 100, height: 60), text: "Milk alpha")],
+                             notebookID: id, pageID: pageID)
+        let copy = try XCTUnwrap(store.duplicateNotebook(id: id))
+        let search = PageSearch()
+        await search.search("milk", in: store.notebooks, store: store)
+        XCTAssertEqual(Set(search.matches.map(\.notebookID)), [id, copy])
+        XCTAssertEqual(Set(search.matches.map(\.id)).count, 2)
     }
 
     private func stroke(from start: CGPoint, to end: CGPoint) -> PKStroke {
