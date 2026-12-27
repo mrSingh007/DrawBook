@@ -81,7 +81,9 @@ Version 1.3.1 (10) fixes ink missing on dark pages. A user reported that part of
 - In the user's picture the rectangle was empty instead of black. That exact look was not reproduced in the simulator, so the fix still needs a check on a physical iPad.
 - A regression test covers which appearance a page follows. 147 regression cases passed on an iPad simulator.
 
-## Unreleased
+## Version 1.4
+
+Version 1.4 (11) makes the pen icons match light mode, turns handwriting into text, and searches for words on pages.
 
 The pen icons in the toolbar follow light and dark appearance. A user reported dark pen icons in light mode that also look larger than the other tools. Checked on 27 December 2026:
 
