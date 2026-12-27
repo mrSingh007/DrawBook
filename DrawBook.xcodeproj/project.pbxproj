@@ -17,6 +17,7 @@
 		C00000000000000000000008 /* PageRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000008 /* PageRenderer.swift */; };
 		C00000000000000000000009 /* ToolControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000009 /* ToolControls.swift */; };
 		C00000000000000000000018 /* ToolSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000018 /* ToolSettings.swift */; };
+		C00000000000000000000020 /* HandwritingText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000020 /* HandwritingText.swift */; };
 		C00000000000000000000010 /* ShapeRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000010 /* ShapeRenderer.swift */; };
 		C00000000000000000000013 /* AIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000013 /* AIClient.swift */; };
 		C00000000000000000000014 /* AIPageState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000014 /* AIPageState.swift */; };
@@ -28,6 +29,7 @@
 		C00000000000000000000105 /* ShapeStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000105 /* ShapeStorageTests.swift */; };
 		C00000000000000000000111 /* ImageObjectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000111 /* ImageObjectTests.swift */; };
 		C00000000000000000000112 /* ToolSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000112 /* ToolSettingsTests.swift */; };
+		C00000000000000000000113 /* HandwritingTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000113 /* HandwritingTextTests.swift */; };
 		C00000000000000000000106 /* ShapeCanvasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000106 /* ShapeCanvasTests.swift */; };
 		C00000000000000000000107 /* AIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000107 /* AIClientTests.swift */; };
 		C00000000000000000000108 /* AIPageStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000108 /* AIPageStateTests.swift */; };
@@ -59,6 +61,7 @@
 		B00000000000000000000008 /* PageRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageRenderer.swift; sourceTree = "<group>"; };
 		B00000000000000000000009 /* ToolControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolControls.swift; sourceTree = "<group>"; };
 		B00000000000000000000018 /* ToolSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolSettings.swift; sourceTree = "<group>"; };
+		B00000000000000000000020 /* HandwritingText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandwritingText.swift; sourceTree = "<group>"; };
 		B00000000000000000000010 /* ShapeRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeRenderer.swift; sourceTree = "<group>"; };
 		B00000000000000000000013 /* AIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIClient.swift; sourceTree = "<group>"; };
 		B00000000000000000000014 /* AIPageState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIPageState.swift; sourceTree = "<group>"; };
@@ -71,6 +74,7 @@
 		B00000000000000000000105 /* ShapeStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeStorageTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000111 /* ImageObjectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageObjectTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000112 /* ToolSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolSettingsTests.swift; sourceTree = "<group>"; };
+		B00000000000000000000113 /* HandwritingTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandwritingTextTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000106 /* ShapeCanvasTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShapeCanvasTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000107 /* AIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIClientTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000108 /* AIPageStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIPageStateTests.swift; sourceTree = "<group>"; };
@@ -131,6 +135,7 @@
 				B00000000000000000000011 /* AISettings.swift */,
 				B00000000000000000000009 /* ToolControls.swift */,
 				B00000000000000000000018 /* ToolSettings.swift */,
+				B00000000000000000000020 /* HandwritingText.swift */,
 				B00000000000000000000101 /* Assets.xcassets */,
 				B00000000000000000000102 /* PrivacyInfo.xcprivacy */,
 				B00000000000000000000104 /* Info.plist */,
@@ -150,6 +155,7 @@
 				B00000000000000000000105 /* ShapeStorageTests.swift */,
 				B00000000000000000000111 /* ImageObjectTests.swift */,
 				B00000000000000000000112 /* ToolSettingsTests.swift */,
+				B00000000000000000000113 /* HandwritingTextTests.swift */,
 			);
 			path = DrawBookTests;
 			sourceTree = "<group>";
@@ -281,6 +287,7 @@
 				C00000000000000000000011 /* AISettings.swift in Sources */,
 				C00000000000000000000009 /* ToolControls.swift in Sources */,
 				C00000000000000000000018 /* ToolSettings.swift in Sources */,
+				C00000000000000000000020 /* HandwritingText.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -297,6 +304,7 @@
 				C00000000000000000000105 /* ShapeStorageTests.swift in Sources */,
 				C00000000000000000000111 /* ImageObjectTests.swift in Sources */,
 				C00000000000000000000112 /* ToolSettingsTests.swift in Sources */,
+				C00000000000000000000113 /* HandwritingTextTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

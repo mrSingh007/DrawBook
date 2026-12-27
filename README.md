@@ -16,13 +16,16 @@ Native iPad simulator screenshots with fictional sample notebooks.
 
 ## What you can do
 
-- Organize notebooks with five cover colors, title search, recent sorting, rename, and duplication.
+- Organize notebooks with five cover colors, search by title or words on a page, recent sorting, rename, and duplication.
 - Write on blank, ruled, grid, or dotted paper, with multiple pages per notebook.
 - Use ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, and crayon brushes. Reed pen is available on iPadOS 26 or later.
 - Adjust each pen's color, opacity, and size: tap the selected pen again, or the color circle. DrawBook remembers the last pen and every pen's settings for all notebooks. Erase with a variable-size rubber; use lasso and ruler.
 - Add editable rectangles, ellipses, triangles, lines, and arrows. Move, resize, rotate, fill, duplicate, and partially erase shapes.
 - Use **Add Text** for typed labels and multiline notes. Select a text box in Shapes mode to edit its contents, color, or font size. Drag its corner to resize it; the text size adjusts to fill the box.
 - Use **Add Image** to place a picture from Photos or Files on a page. Images sit beneath your ink so you can write on them. In Shapes mode you can move, resize (proportions are kept), rotate, duplicate, or delete them. The eraser leaves images untouched.
+- Find handwritten and typed words with the library's search field; a result opens its page.
+- Choose **Handwriting as text** in the page menu to correct, copy, or share a page's handwriting as text, or add it to the page as a text box.
+- Handwriting is recognized on your iPad for these two features, without Drawing AI or an internet connection. Recognition can misread words, so check the text shown.
 - Use optional **Drawing AI** to read handwriting, add sketches or text, and edit the current page.
 - Point with a temporary red laser that disappears after three seconds and never enters saved notes or exports.
 - Undo and redo on the current page and pinch to zoom. Drag beyond a page edge to turn pages.
@@ -132,7 +135,7 @@ The XCTest suite covers persistence, failed-write recovery, malformed imports, c
 - Pages use a fixed 768 × 1024 document canvas. Imported PDFs keep their proportions, with margins where needed.
 - Undo history lasts while a page is open. PNG and PDF exports cannot restore editable ink.
 - Images always sit beneath ink and other objects, and can't be cropped yet.
-- No library-wide text/OCR search, cloud sync, audio recording, or collaboration. Handwriting recognition runs on-device only for the page you ask Drawing AI about.
+- No cloud sync, audio recording, or collaboration. The search reads handwriting and typed text on pages, not the text of imported PDFs.
 - Physical stylus accuracy, palm rejection, and fast erasing require testing on your own iPad.
 
 ## Project map
@@ -150,6 +153,7 @@ The XCTest suite covers persistence, failed-write recovery, malformed imports, c
 | `DrawBook/DrawingAIChat.swift` and `DrawBook/AISettings.swift` | Drawing AI chat and provider configuration |
 | `DrawBook/AIPageState.swift`, `DrawBook/AIJSONPatch.swift`, and `DrawBook/AIHandwriting.swift` | AI page tools, patch validation, and on-device handwriting recognition |
 | `DrawBook/AIClient.swift` | Provider requests and tool calls (OpenAI-compatible for OpenRouter, Claude, and OpenAI; native API for Ollama Cloud) |
+| `DrawBook/HandwritingText.swift` | Handwriting as text and page search |
 | `DrawBookTests/` | XCTest regression coverage |
 | `scripts/` | Build checks and safe source packaging |
 

@@ -38,7 +38,10 @@ struct NotebookEditor: View {
     @State private var choosingPhoto = false
     @State private var photoSelection: PhotosPickerItem?
     @State private var choosingImageFile = false
+    @State private var readingHandwriting = false
     let notebookID: UUID
+    /// The page to open first, such as one found by search.
+    var initialPageID: UUID?
     /// Shows or hides the library sidebar beside the page.
     @Binding var showSidebar: Bool
     let onBack: () -> Void
@@ -113,7 +116,8 @@ struct NotebookEditor: View {
         // The top bar replaces the navigation bar, so the page gets its height.
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
-            if currentPageID == nil, let first = notebook?.pages.first { loadPage(first.id) }
+            guard currentPageID == nil, let pages = notebook?.pages, let first = pages.first else { return }
+            loadPage(pages.first { $0.id == initialPageID }?.id ?? first.id)
         }
         .onDisappear { aiChat.cancel(); _ = flush() }
         .onChange(of: aiSettings.sharingConsent) { resetAIChat() }
@@ -125,6 +129,13 @@ struct NotebookEditor: View {
             }
         }
         .sheet(item: $shareFile, onDismiss: { canvasController.focus() }) { item in ShareSheet(urls: item.urls) }
+        .sheet(isPresented: $readingHandwriting, onDismiss: { canvasController.focus() }) {
+            HandwritingTextSheet(drawing: drawing) { text in
+                canvasController.addText(text, color: .black)
+                // Shapes mode, so the new text box can be moved and resized straight away.
+                mode = .shapes
+            }
+        }
         .photosPicker(isPresented: $choosingPhoto, selection: $photoSelection, matching: .images, preferredItemEncoding: .compatible)
         .onChange(of: photoSelection) { _, item in
             guard let item, let pageID = currentPageID else { return }
@@ -239,6 +250,8 @@ struct NotebookEditor: View {
                         Toggle("Dark pages", systemImage: "moon", isOn: $darkPages)
                             .disabled(page?.backgroundFile != nil)
                     }
+                    Button("Handwriting as text", systemImage: "text.viewfinder") { if flush() { readingHandwriting = true } }
+                        .disabled(drawing.strokes.isEmpty || pageLoadError != nil)
                     Button("Add page", systemImage: "plus.rectangle.on.rectangle") { addPage() }
                     Menu("Paper", systemImage: page?.paper.symbol ?? "rectangle") {
                         ForEach(PaperStyle.allCases) { style in

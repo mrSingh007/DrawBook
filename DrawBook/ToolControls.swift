@@ -251,7 +251,7 @@ struct ToolControls: View {
             Group {
                 if item.isInk {
                     BrushNib(brush: item, color: shown(preferences.settings[item].color))
-                        .frame(width: 27, height: 34)
+                        .frame(width: BrushNib.size.width, height: BrushNib.size.height)
                 } else {
                     Image(systemName: item.symbol).font(.system(size: 21, weight: .regular))
                 }
@@ -550,16 +550,25 @@ struct ToolControls: View {
     }
 
     /// Small, distinct nib silhouettes make the material visible before selecting it.
-    private struct BrushNib: View {
+    struct BrushNib: View {
         @Environment(\.colorScheme) private var colorScheme
         var brush: Brush
         var color: Color
 
+        /// About as tall as the symbols of the other tools.
+        static let size = CGSize(width: 21, height: 26)
+        /// The space the outlines below are drawn in.
+        static let drawingSize = CGSize(width: 27, height: 34)
+
         var body: some View {
-            // The nibs' dark bodies vanish on the dark toolbar without a light outline.
-            // Detail lines sit on the nib's own fill and stay dark.
-            let outline = Color(white: colorScheme == .dark ? 0.78 : 0.20)
-            Canvas { context, _ in
+            // Bodies follow the toolbar, so the outline and the details on them need the opposite tone.
+            // Lines across the ink color stay dark.
+            let dark = colorScheme == .dark
+            let outline = Color(white: dark ? 0.78 : 0.20)
+            let casing = Color(white: dark ? 0.12 : 0.96)
+            let detail = dark ? Color.white.opacity(0.8) : Color(white: 0.35)
+            Canvas { context, size in
+                context.scaleBy(x: size.width / Self.drawingSize.width, y: size.height / Self.drawingSize.height)
                 func polygon(_ points: [CGPoint], fill: Color) {
                     var path = Path()
                     path.addLines(points)
@@ -572,33 +581,38 @@ struct ToolControls: View {
                     path.addLines(points)
                     context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
                 }
+                /// Edged, so white ink shows on a light body and black ink on a dark one.
+                func band(_ points: [CGPoint]) {
+                    line(points, color: outline, width: 5)
+                    line(points, color: color, width: 3)
+                }
                 switch brush {
                 case .pen:
                     // A slim metal cone with a visible ball, unlike the split nib of the fountain pen.
-                    polygon([CGPoint(x: 6, y: 15), CGPoint(x: 21, y: 15), CGPoint(x: 21, y: 28), CGPoint(x: 6, y: 28)], fill: Color(white: 0.12))
-                    for y in [18.5, 21.5, 24.5] { line([CGPoint(x: 8.5, y: y), CGPoint(x: 18.5, y: y)], color: .white.opacity(0.7), width: 1) }
+                    polygon([CGPoint(x: 6, y: 15), CGPoint(x: 21, y: 15), CGPoint(x: 21, y: 28), CGPoint(x: 6, y: 28)], fill: casing)
+                    for y in [18.5, 21.5, 24.5] { line([CGPoint(x: 8.5, y: y), CGPoint(x: 18.5, y: y)], color: detail, width: 1) }
                     polygon([CGPoint(x: 12, y: 5), CGPoint(x: 15, y: 5), CGPoint(x: 21, y: 15), CGPoint(x: 6, y: 15)], fill: Color(white: 0.82))
                     let ball = Path(ellipseIn: CGRect(x: 11.5, y: 1, width: 4, height: 4))
                     context.fill(ball, with: .color(color))
                     context.stroke(ball, with: .color(outline), lineWidth: 1)
                     polygon([CGPoint(x: 6, y: 28), CGPoint(x: 21, y: 28), CGPoint(x: 21, y: 33), CGPoint(x: 6, y: 33)], fill: color)
                 case .fountainPen:
-                    polygon([CGPoint(x: 13.5, y: 1), CGPoint(x: 23, y: 13), CGPoint(x: 20, y: 29), CGPoint(x: 7, y: 29), CGPoint(x: 4, y: 13)], fill: Color(white: 0.12))
-                    line([CGPoint(x: 13.5, y: 3), CGPoint(x: 13.5, y: 17)], color: .white.opacity(0.85), width: 1)
+                    polygon([CGPoint(x: 13.5, y: 1), CGPoint(x: 23, y: 13), CGPoint(x: 20, y: 29), CGPoint(x: 7, y: 29), CGPoint(x: 4, y: 13)], fill: casing)
+                    line([CGPoint(x: 13.5, y: 3), CGPoint(x: 13.5, y: 17)], color: detail, width: 1)
                     let hole = Path(ellipseIn: CGRect(x: 11, y: 15, width: 5, height: 5))
-                    context.stroke(hole, with: .color(.white.opacity(0.85)), lineWidth: 1)
+                    context.stroke(hole, with: .color(detail), lineWidth: 1)
                     polygon([CGPoint(x: 5, y: 29), CGPoint(x: 22, y: 29), CGPoint(x: 22, y: 33), CGPoint(x: 5, y: 33)], fill: color)
                 case .monoline:
-                    polygon([CGPoint(x: 13.5, y: 3), CGPoint(x: 21, y: 19), CGPoint(x: 21, y: 32), CGPoint(x: 6, y: 32), CGPoint(x: 6, y: 19)], fill: Color(white: 0.12))
-                    line([CGPoint(x: 8, y: 18), CGPoint(x: 19, y: 18)], color: .white.opacity(0.7))
-                    line([CGPoint(x: 7, y: 28), CGPoint(x: 20, y: 28)], color: color, width: 3)
+                    polygon([CGPoint(x: 13.5, y: 3), CGPoint(x: 21, y: 19), CGPoint(x: 21, y: 32), CGPoint(x: 6, y: 32), CGPoint(x: 6, y: 19)], fill: casing)
+                    line([CGPoint(x: 8, y: 18), CGPoint(x: 19, y: 18)], color: detail)
+                    band([CGPoint(x: 8.5, y: 27), CGPoint(x: 18.5, y: 27)])
                 case .marker:
                     polygon([CGPoint(x: 8, y: 1), CGPoint(x: 19, y: 1), CGPoint(x: 19, y: 8), CGPoint(x: 22, y: 13), CGPoint(x: 22, y: 32), CGPoint(x: 5, y: 32), CGPoint(x: 5, y: 13), CGPoint(x: 8, y: 8)], fill: color)
                     line([CGPoint(x: 8, y: 7), CGPoint(x: 19, y: 7)])
                     line([CGPoint(x: 6, y: 14), CGPoint(x: 21, y: 14)])
                 case .reed:
-                    polygon([CGPoint(x: 8, y: 4), CGPoint(x: 19, y: 1), CGPoint(x: 19, y: 15), CGPoint(x: 22, y: 20), CGPoint(x: 22, y: 32), CGPoint(x: 5, y: 32), CGPoint(x: 5, y: 20), CGPoint(x: 8, y: 15)], fill: Color(white: 0.16))
-                    line([CGPoint(x: 9, y: 12), CGPoint(x: 18, y: 12)], color: color, width: 3)
+                    polygon([CGPoint(x: 8, y: 4), CGPoint(x: 19, y: 1), CGPoint(x: 19, y: 15), CGPoint(x: 22, y: 20), CGPoint(x: 22, y: 32), CGPoint(x: 5, y: 32), CGPoint(x: 5, y: 20), CGPoint(x: 8, y: 15)], fill: casing)
+                    band([CGPoint(x: 10.5, y: 12), CGPoint(x: 16.5, y: 12)])
                     line([CGPoint(x: 6, y: 22), CGPoint(x: 21, y: 22)], color: .gray)
                 case .pencil:
                     let wood = Color(red: 1, green: 0.77, blue: 0.60)
@@ -615,7 +629,7 @@ struct ToolControls: View {
                     tip.addCurve(to: CGPoint(x: 18, y: 1), control1: CGPoint(x: 25, y: 13), control2: CGPoint(x: 16, y: 9))
                     context.fill(tip, with: .color(color))
                     context.stroke(tip, with: .color(outline), lineWidth: 1.2)
-                    polygon([CGPoint(x: 8, y: 24), CGPoint(x: 20, y: 24), CGPoint(x: 18, y: 33), CGPoint(x: 10, y: 33)], fill: Color(white: 0.28))
+                    polygon([CGPoint(x: 8, y: 24), CGPoint(x: 20, y: 24), CGPoint(x: 18, y: 33), CGPoint(x: 10, y: 33)], fill: casing)
                 case .crayon:
                     polygon([CGPoint(x: 10, y: 1), CGPoint(x: 17, y: 1), CGPoint(x: 22, y: 13), CGPoint(x: 22, y: 33), CGPoint(x: 5, y: 33), CGPoint(x: 5, y: 13)], fill: color)
                     line([CGPoint(x: 6, y: 13), CGPoint(x: 21, y: 13)])

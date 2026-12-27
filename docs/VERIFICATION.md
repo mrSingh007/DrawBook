@@ -81,6 +81,22 @@ Version 1.3.1 (10) fixes ink missing on dark pages. A user reported that part of
 - In the user's picture the rectangle was empty instead of black. That exact look was not reproduced in the simulator, so the fix still needs a check on a physical iPad.
 - A regression test covers which appearance a page follows. 147 regression cases passed on an iPad simulator.
 
+## Unreleased
+
+The pen icons in the toolbar follow light and dark appearance. A user reported dark pen icons in light mode that also look larger than the other tools. Checked on 27 December 2026:
+
+- The bodies of five pens had one fixed dark color. They are now light on the light toolbar and stay dark on the dark one, and all pen icons are 26 instead of 34 points tall, close to the symbols beside them. The tap area is unchanged.
+- Compared on screenshots of the whole bar in light and dark appearance on the iPad (A16) simulator with iPadOS 27.3.
+- A regression test covers the body color of these pens in both appearances and fails with the fixed color.
+- The color band of the monoline and reed pens has an edge, so white ink shows on the light body and black ink on the dark one.
+
+Handwriting as text and search for words on pages, both recognized on the device. Checked on 27 December 2026:
+
+- Both features were used in the app on two simulators with iPadOS 27.3, in light and dark appearance, landscape and portrait: turning a page into text and adding it as a text box, and finding a written word and opening its page.
+- Measured on an iPad (iPadOS 27.2.1) with pen strokes of real people from the public data set PluColl under CC BY 4.0: of 1,032 mostly cursive English and Dutch words, 521 were read exactly and 638 are found by the search, which also uses less likely readings. German sentences and writing with Apple Pencil in the app were not part of this measurement.
+- Reading some 300 pages in a row ended the app on the iPad, because Vision kept the memory of each image mapped. With pixel buffers, 800 pages in a row were read.
+- 152 regression cases passed on the same simulator, including the order of recognized lines, search in typed and handwritten text, the saved search text, its removal when the ink changes or the page is deleted, and results from a copied notebook.
+
 ## Remaining hardware checks
 
 Before distributing a signed release, check on a physical iPad:
@@ -91,8 +107,9 @@ Before distributing a signed release, check on a physical iPad:
    laser trail starts where the finger touches down; with it on, the laser follows only the pencil.
    With dark pages on and Appearance set to Default on a dark iPad, leave the app and return several times; all ink
    stays visible and new strokes show everywhere.
-3. PDF import, image import from Photos and Files, PNG/PDF export, and editable backup/restore through Files, in light and dark appearance.
-4. Reinstalling over an existing installation with its original signing team and Bundle Identifier.
-5. Compact layouts and larger accessibility text sizes on the devices you intend to support.
+3. Handwriting as text and page search with real handwriting, in several sizes and languages.
+4. PDF import, image import from Photos and Files, PNG/PDF export, and editable backup/restore through Files, in light and dark appearance.
+5. Reinstalling over an existing installation with its original signing team and Bundle Identifier.
+6. Compact layouts and larger accessibility text sizes on the devices you intend to support.
 
 No physical-device installation or App Store submission was performed in the initial review. Passing tests does not imply the absence of all bugs. The selected name, DrawBook, is intentionally not claimed to be unique or trademark-cleared.

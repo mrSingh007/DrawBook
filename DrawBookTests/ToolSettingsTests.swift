@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import DrawBook
 
@@ -58,5 +59,33 @@ final class ToolSettingsTests: XCTestCase {
 
         defaults.set(Data("not JSON".utf8), forKey: ToolPreferences.key)
         XCTAssertEqual(ToolPreferences(defaults: defaults).settings, ToolSettings())
+    }
+
+    func testPenIconsFollowTheAppearance() throws {
+        // A spot on each pen's body, away from its outline, details, and ink color.
+        let bodies: [(Brush, CGPoint)] = [(.pen, CGPoint(x: 13.5, y: 26.3)), (.fountainPen, CGPoint(x: 9, y: 22)),
+                                          (.monoline, CGPoint(x: 13.5, y: 23)), (.reed, CGPoint(x: 13.5, y: 27)),
+                                          (.watercolor, CGPoint(x: 14, y: 28))]
+        for (brush, spot) in bodies {
+            XCTAssertGreaterThan(try brightness(of: brush, at: spot, in: .light), 0.8, "\(brush) in light mode")
+            XCTAssertLessThan(try brightness(of: brush, at: spot, in: .dark), 0.3, "\(brush) in dark mode")
+        }
+    }
+
+    private func brightness(of brush: Brush, at spot: CGPoint, in scheme: ColorScheme) throws -> CGFloat {
+        let nib = ToolControls.BrushNib.self
+        let renderer = ImageRenderer(content: nib.init(brush: brush, color: .red)
+            .frame(width: nib.drawingSize.width, height: nib.drawingSize.height)
+            .environment(\.colorScheme, scheme))
+        renderer.scale = 4
+        let image = try XCTUnwrap(renderer.cgImage)
+        let pixel = try XCTUnwrap(image.cropping(to: CGRect(x: spot.x * 4, y: spot.y * 4, width: 1, height: 1)))
+        var rgba = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertEqual(rgba[3], 255, "The spot must lie on the icon")
+        return CGFloat(Int(rgba[0]) + Int(rgba[1]) + Int(rgba[2])) / 765
     }
 }

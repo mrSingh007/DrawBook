@@ -9,6 +9,9 @@ struct LibraryView: View {
     @State private var compactColumn: NavigationSplitViewColumn = .detail
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var query = ""
+    @StateObject private var pageSearch = PageSearch()
+    /// The page a search result opens; other notebooks open on their first page.
+    @State private var foundPageID: UUID?
     @State private var filter: LibraryFilter = .all
     @State private var creating = false
     @State private var importing = false
@@ -27,9 +30,22 @@ struct LibraryView: View {
 
     private var filteredNotebooks: [Notebook] {
         store.notebooks.filter { notebook in
-            (query.isEmpty || notebook.title.localizedCaseInsensitiveContains(query)) &&
-            (filter != .pdfs || notebook.pages.contains { $0.backgroundFile != nil })
+            (query.isEmpty || notebook.title.localizedCaseInsensitiveContains(query)) && isInFilter(notebook)
         }.sorted { filter == .recent ? $0.updatedAt > $1.updatedAt : $0.createdAt > $1.createdAt }
+    }
+
+    private func isInFilter(_ notebook: Notebook) -> Bool {
+        filter != .pdfs || notebook.pages.contains { $0.backgroundFile != nil }
+    }
+
+    /// A change to any of these starts the page search again.
+    private struct SearchScope: Equatable { let query: String; let filter: LibraryFilter; let titles: [UUID: String] }
+    private var searchScope: SearchScope {
+        SearchScope(query: query, filter: filter, titles: Dictionary(store.notebooks.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    private func searchPages() async {
+        await pageSearch.search(query, in: store.notebooks.filter(isInFilter), store: store)
     }
 
     var body: some View {
@@ -92,7 +108,7 @@ struct LibraryView: View {
             NavigationStack {
                 Group {
                     if let selection, store.notebook(id: selection) != nil {
-                        NotebookEditor(notebookID: selection, showSidebar: sidebarShown) { self.selection = nil }
+                        NotebookEditor(notebookID: selection, initialPageID: foundPageID, showSidebar: sidebarShown) { self.selection = nil }
                             .id(selection)
                     } else {
                         library
@@ -105,6 +121,7 @@ struct LibraryView: View {
         }
         .onChange(of: selection) { _, notebookID in
             columnVisibility = notebookID == nil ? .all : .detailOnly
+            if notebookID == nil { foundPageID = nil }
         }
         .sheet(isPresented: $creating) {
             NewNotebookSheet { title, color, paper in
@@ -215,31 +232,44 @@ struct LibraryView: View {
 
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary)
-                    TextField("Find a notebook", text: $query).autocorrectionDisabled()
+                    TextField("Find a notebook or words on a page", text: $query).autocorrectionDisabled()
                     if !query.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { query = "" }.labelStyle(.iconOnly) }
                 }
                 .padding(14)
                 .background(Theme.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
 
+                // A notebook or page can be deleted while its result is shown.
+                let matches = pageSearch.matches.filter { match in
+                    store.notebook(id: match.notebookID)?.pages.contains { $0.id == match.pageID } == true
+                }
+                let searchingPages = !matches.isEmpty || pageSearch.isSearching
+                if searchingPages {
+                    PageSearchResults(matches: matches, isSearching: pageSearch.isSearching) { match in
+                        foundPageID = match.pageID
+                        selection = match.notebookID
+                    }
+                }
                 if filteredNotebooks.isEmpty {
-                    VStack(spacing: 18) {
-                        Image(systemName: !query.isEmpty ? "magnifyingglass" : filter == .pdfs ? "doc.richtext" : "book.closed")
-                            .font(.system(size: 46, weight: .ultraLight)).foregroundStyle(Theme.accent)
-                        Text(!query.isEmpty ? "No notebooks found" : filter == .pdfs ? "Bring your PDFs to life." : "Something good starts here.")
-                            .font(.system(.title2, design: .serif))
-                        Text(!query.isEmpty ? "Try a different title." : filter == .pdfs ? "Import a PDF to highlight, sketch, and write on its pages." : "Make a notebook for your thoughts, sketches, and everyday discoveries. Or bring a PDF to write on.")
-                            .foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 390)
-                        if query.isEmpty {
-                            if filter == .pdfs {
-                                Button("Import PDF or backup", systemImage: "square.and.arrow.down") { importing = true }
-                                    .buttonStyle(.borderedProminent)
-                            } else {
-                                Button("Create your first notebook", systemImage: "plus") { creating = true }.buttonStyle(.borderedProminent)
-                                Button("Import PDF or backup", systemImage: "square.and.arrow.down") { importing = true }
+                    if !searchingPages {
+                        VStack(spacing: 18) {
+                            Image(systemName: !query.isEmpty ? "magnifyingglass" : filter == .pdfs ? "doc.richtext" : "book.closed")
+                                .font(.system(size: 46, weight: .ultraLight)).foregroundStyle(Theme.accent)
+                            Text(!query.isEmpty ? "Nothing found" : filter == .pdfs ? "Bring your PDFs to life." : "Something good starts here.")
+                                .font(.system(.title2, design: .serif))
+                            Text(!query.isEmpty ? "Try a different title or word. Handwriting can be misread." : filter == .pdfs ? "Import a PDF to highlight, sketch, and write on its pages." : "Make a notebook for your thoughts, sketches, and everyday discoveries. Or bring a PDF to write on.")
+                                .foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 390)
+                            if query.isEmpty {
+                                if filter == .pdfs {
+                                    Button("Import PDF or backup", systemImage: "square.and.arrow.down") { importing = true }
+                                        .buttonStyle(.borderedProminent)
+                                } else {
+                                    Button("Create your first notebook", systemImage: "plus") { creating = true }.buttonStyle(.borderedProminent)
+                                    Button("Import PDF or backup", systemImage: "square.and.arrow.down") { importing = true }
+                                }
                             }
                         }
+                        .frame(maxWidth: .infinity).padding(.vertical, 70)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 70)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190, maximum: 280), spacing: 24)], alignment: .leading, spacing: 30) {
                         ForEach(filteredNotebooks) { notebook in
@@ -265,6 +295,7 @@ struct LibraryView: View {
             .padding(.horizontal, sizeClass == .compact ? 20 : 30)
         }
         .background(Theme.background)
+        .task(id: searchScope) { await searchPages() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Import PDF or backup", systemImage: "square.and.arrow.down") { importing = true }
@@ -680,6 +711,11 @@ struct HelpSheet: View {
                     Label("Choose an illustrated pen nib for ballpoint, monoline, highlighter, fountain pen, pencil, watercolor, or crayon. Reed pen is available on iPadOS 26 or later. Tap the selected tool again, or the color circle, to adjust its size, opacity, and color. DrawBook remembers them for every notebook.", systemImage: "paintpalette")
                     Label("Pinch to zoom. With Touch to Scroll on, drag with one finger to move the page. Turn it off in the top bar to draw with a finger; two fingers then move the page.", systemImage: "hand.point.up.left")
                     Label("Choose Default, Dark, or Light under Appearance in the library sidebar. Turn on Dark pages there, or in the page menu, for dark paper with light ink. Imported PDFs, exports, and images for Drawing AI keep white paper.", systemImage: "circle.lefthalf.filled")
+                }
+                Section("Handwriting") {
+                    Text("Use the library's search field to find words on your pages, handwritten or typed. Tap a result to open its page.")
+                    Text("Choose Handwriting as text in the page menu to correct, copy, or share a page's handwriting, or to add it to the page as a text box.")
+                    Text("Handwriting is recognized on this iPad and can be misread, so check the text shown.")
                 }
                 Section("Shapes") {
                     Text("Tap the Shapes tool to open its popup and add a rectangle, ellipse, triangle, line, or arrow. Tap a shape to select it, drag its body to move it, and drag the blue corner handle to resize it.")

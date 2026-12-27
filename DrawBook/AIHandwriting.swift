@@ -16,6 +16,8 @@ struct HandwritingLine: Equatable, Sendable {
     /// Sorted indices into `drawing.strokes`.
     let strokeIndices: [Int]
     let words: [HandwritingWord]
+    /// Less likely readings, best first. A search also looks here.
+    var alternatives: [String] = []
 }
 
 /// On-device handwriting recognition, so the AI receives text instead of images.
@@ -25,6 +27,7 @@ enum HandwritingRecognizer {
         let box: CGRect
         let confidence: Float
         let words: [(text: String, box: CGRect)]
+        let alternatives: [String]
     }
 
     private static let renderScale: CGFloat = 2
@@ -32,13 +35,24 @@ enum HandwritingRecognizer {
 
     @MainActor
     static func recognize(_ drawing: PKDrawing, pageSize: CGSize? = nil) async -> [HandwritingLine] {
+        await recognizeIfPossible(drawing, pageSize: pageSize) ?? []
+    }
+
+    /// Nil when reading failed or was cancelled, unlike a page without any text.
+    @MainActor
+    static func recognizeIfPossible(_ drawing: PKDrawing, pageSize: CGSize? = nil) async -> [HandwritingLine]? {
         // Optional so the main-actor default isn't evaluated in a nonisolated default-argument context.
         let pageSize = pageSize ?? PageRenderer.pageSize
         let strokes = drawing.strokes
-        guard !strokes.isEmpty, pageSize.width > 0, pageSize.height > 0,
-              let image = normalizedImage(drawing, pageSize: pageSize, scale: renderScale) else { return [] }
-        let observations = await Task.detached(priority: .userInitiated) { recognizeText(in: image) }.value
-        guard !Task.isCancelled, !observations.isEmpty else { return [] }
+        guard !strokes.isEmpty, pageSize.width > 0, pageSize.height > 0 else { return [] }
+        var observations: [Observation] = []
+        // Vision can miss large, widely spaced letters in the detailed image and still read them in a smaller one.
+        for scale in [renderScale, renderScale / 2] where observations.isEmpty && !Task.isCancelled {
+            guard let image = normalizedImage(drawing, pageSize: pageSize, scale: scale),
+                  let read = await Task.detached(priority: .userInitiated, operation: { recognizeText(in: image) }).value else { return nil }
+            observations = read
+        }
+        guard !Task.isCancelled else { return nil }
 
         func page(_ box: CGRect) -> CGRect {
             CGRect(x: box.minX * pageSize.width, y: (1 - box.maxY) * pageSize.height,
@@ -57,13 +71,20 @@ enum HandwritingRecognizer {
                                 strokeIndices: wordStrokes[word].map { members[$0] })
             }
             return HandwritingLine(text: observation.text, bounds: lineBoxes[index],
-                                   confidence: observation.confidence, strokeIndices: members, words: words)
+                                   confidence: observation.confidence, strokeIndices: members, words: words,
+                                   alternatives: observation.alternatives)
         }
     }
 
+    struct InkImage: @unchecked Sendable {
+        let buffer: CVPixelBuffer
+    }
+
     /// Black, crisp, opaque ink on white so translucent or textured brushes read like pen.
+    /// Vision keeps the memory of every `CGImage` it reads mapped, which ends the app after some
+    /// 300 pages in a row; a pixel buffer is released.
     @MainActor
-    static func normalizedImage(_ drawing: PKDrawing, pageSize: CGSize, scale: CGFloat) -> CGImage? {
+    static func normalizedImage(_ drawing: PKDrawing, pageSize: CGSize, scale: CGFloat) -> InkImage? {
         guard pageSize.width > 0, pageSize.height > 0, scale > 0 else { return nil }
         let strokes = drawing.strokes.map { stroke -> PKStroke in
             let points = stroke.path.map { point -> PKStrokePoint in
@@ -77,19 +98,29 @@ enum HandwritingRecognizer {
                             transform: stroke.transform, mask: stroke.mask)
         }
         let bounds = CGRect(origin: .zero, size: pageSize)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        format.opaque = true
-        var image: UIImage?
+        let width = Int((pageSize.width * scale).rounded()), height = Int((pageSize.height * scale).rounded())
+        var created: CVPixelBuffer?
+        let options = [kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any]()] as CFDictionary
+        guard width > 0, height > 0,
+              CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_OneComponent8, options, &created) == kCVReturnSuccess,
+              let buffer = created else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        let area = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(area)
+        var drawn = false
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            let ink = PKDrawing(strokes: strokes).image(from: bounds, scale: scale)
-            image = UIGraphicsImageRenderer(size: pageSize, format: format).image { output in
-                UIColor.white.setFill()
-                output.fill(bounds)
-                ink.draw(in: bounds)
+            autoreleasepool {
+                guard let ink = PKDrawing(strokes: strokes).image(from: bounds, scale: scale).cgImage else { return }
+                context.draw(ink, in: area)
+                drawn = true
             }
         }
-        return image?.cgImage
+        return drawn ? InkImage(buffer: buffer) : nil
     }
 
     /// Indices of strokes belonging to each box, sorted. A stroke joins the box covering
@@ -127,19 +158,20 @@ enum HandwritingRecognizer {
         return result
     }
 
-    private static func recognizeText(in image: CGImage) -> [Observation] {
+    private static func recognizeText(in image: InkImage) -> [Observation]? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
         request.minimumTextHeight = 0.01
         do {
-            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            try VNImageRequestHandler(cvPixelBuffer: image.buffer, options: [:]).perform([request])
         } catch {
-            return []
+            return nil
         }
         return (request.results ?? []).compactMap { observation in
-            guard let candidate = observation.topCandidates(1).first else { return nil }
+            let candidates = observation.topCandidates(10)
+            guard let candidate = candidates.first else { return nil }
             let text = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return nil }
             var words: [(text: String, box: CGRect)] = []
@@ -149,7 +181,8 @@ enum HandwritingRecognizer {
                 words.append((String(word), box))
             }
             return Observation(text: text, box: observation.boundingBox,
-                               confidence: candidate.confidence, words: words)
+                               confidence: candidate.confidence, words: words,
+                               alternatives: candidates.dropFirst().map(\.string))
         }
     }
 }

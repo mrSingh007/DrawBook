@@ -4,6 +4,8 @@
 
 DrawBook stores notebooks, drawings, typed text, images you add, and imported PDF pages in the app’s private storage on your device. The app excludes its notebook directory from automatic device backups. Writing, drawing, and PDF annotation work offline without a DrawBook account. DrawBook uses no analytics, advertising, or tracking.
 
+DrawBook recognizes handwriting on your device to search pages and turn handwriting into text. None of this is sent anywhere. The first search saves the recognized text of each page, including less likely readings, beside its drawing in the same private storage. Changing the ink on the page, or deleting the page or notebook, deletes it, and exports and backups don't include it.
+
 If you export or share a notebook, PDF, or image, you choose where the copy goes. That destination can retain its own copy. Temporary export files remain in the app’s temporary storage until system cleanup.
 
 ## Optional Drawing AI
