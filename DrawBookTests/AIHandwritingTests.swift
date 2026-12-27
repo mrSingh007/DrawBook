@@ -34,15 +34,11 @@ final class AIHandwritingTests: XCTestCase {
         let size = CGSize(width: 768, height: 1024)
         let image = try XCTUnwrap(HandwritingRecognizer.normalizedImage(drawing, pageSize: size, scale: 2))
 
-        XCTAssertEqual(image.width, 1536)
-        XCTAssertEqual(image.height, 2048)
-        let pixels = try rgba(image)
-        func pixel(_ x: Int, _ y: Int) -> [UInt8] { Array(pixels[(y * image.width + x) * 4..<(y * image.width + x) * 4 + 4]) }
-        let ink = pixel(400, 200)
-        XCTAssertEqual(ink[3], 255)
-        XCTAssertLessThan(Int(ink[0]) + Int(ink[1]) + Int(ink[2]), 120)
-        XCTAssertEqual(pixel(10, 10), [255, 255, 255, 255])
-        XCTAssertEqual(pixel(1000, 1800), [255, 255, 255, 255])
+        XCTAssertEqual(CVPixelBufferGetWidth(image.buffer), 1536)
+        XCTAssertEqual(CVPixelBufferGetHeight(image.buffer), 2048)
+        XCTAssertLessThan(gray(image, x: 400, y: 200), 40)
+        XCTAssertEqual(gray(image, x: 10, y: 10), 255)
+        XCTAssertEqual(gray(image, x: 1000, y: 1800), 255)
     }
 
     @MainActor
@@ -95,12 +91,9 @@ final class AIHandwritingTests: XCTestCase {
         return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: Date()))
     }
 
-    private func rgba(_ image: CGImage) throws -> [UInt8] {
-        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
-                                              bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return pixels
+    private func gray(_ image: HandwritingRecognizer.InkImage, x: Int, y: Int) -> UInt8 {
+        CVPixelBufferLockBaseAddress(image.buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(image.buffer, .readOnly) }
+        return CVPixelBufferGetBaseAddress(image.buffer)!.load(fromByteOffset: y * CVPixelBufferGetBytesPerRow(image.buffer) + x, as: UInt8.self)
     }
 }

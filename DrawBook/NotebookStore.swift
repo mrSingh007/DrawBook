@@ -148,6 +148,7 @@ final class NotebookStore: ObservableObject {
             unsavedShapes.removeValue(forKey: drawingKey(notebookID, pageID))
             let ink = drawingURL(in: directory(notebookID), pageID: pageID)
             if fileManager.fileExists(atPath: ink.path) { try fileManager.removeItem(at: ink) }
+            try? fileManager.removeItem(at: handwritingURL(notebookID: notebookID, pageID: pageID))
             if let filename = page.backgroundFile {
                 try fileManager.removeItem(at: safeFile(filename, in: directory(notebookID)))
             }
@@ -177,6 +178,35 @@ final class NotebookStore: ObservableObject {
         // Validate the original file even when a failed-write snapshot is available.
         let persisted = try readDrawing(notebookID: notebookID, pageID: pageID)
         return unsavedDrawings[drawingKey(notebookID, pageID)] ?? persisted
+    }
+
+    /// Recognized text of one page, kept beside its ink so a search reads each page only once.
+    private struct SavedHandwriting: Codable {
+        static let currentVersion = 1
+        var version = currentVersion
+        var inkDate: Date
+        var inkSize: Int
+        var rows: [HandwrittenRow]
+    }
+
+    /// The rows of the page's handwriting, recognized on the device. Empty when there is none or its ink can't be read.
+    func handwriting(notebookID: UUID, pageID: UUID) async -> [HandwrittenRow] {
+        let ink = drawingURL(in: directory(notebookID), pageID: pageID)
+        let url = handwritingURL(notebookID: notebookID, pageID: pageID)
+        guard let attributes = try? fileManager.attributesOfItem(atPath: ink.path),
+              let date = attributes[.modificationDate] as? Date, let size = attributes[.size] as? Int else { return [] }
+        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode(SavedHandwriting.self, from: data),
+           saved.version == SavedHandwriting.currentVersion, saved.inkDate == date, saved.inkSize == size {
+            return saved.rows
+        }
+        guard let drawing = try? readDrawing(notebookID: notebookID, pageID: pageID) else { return [] }
+        // A failed or cancelled reading isn't saved, so the next search tries again.
+        guard let lines = await HandwritingRecognizer.recognizeIfPossible(drawing) else { return [] }
+        let rows = HandwritingRecognizer.rows(from: lines)
+        // The page may be gone by now.
+        guard notebook(id: notebookID)?.pages.contains(where: { $0.id == pageID }) == true else { return rows }
+        if let data = try? JSONEncoder().encode(SavedHandwriting(inkDate: date, inkSize: size, rows: rows)) { try? write(data, to: url) }
+        return rows
     }
 
     func hasUnsavedDrawing(notebookID: UUID, pageID: UUID) -> Bool {
@@ -587,6 +617,9 @@ final class NotebookStore: ObservableObject {
 
     private func directory(_ id: UUID) -> URL { rootURL.appendingPathComponent(id.uuidString, isDirectory: true) }
     private func drawingURL(in folder: URL, pageID: UUID) -> URL { folder.appendingPathComponent("\(pageID.uuidString).drawing") }
+    private func handwritingURL(notebookID: UUID, pageID: UUID) -> URL {
+        directory(notebookID).appendingPathComponent("\(pageID.uuidString).handwriting")
+    }
     private func drawingKey(_ notebookID: UUID, _ pageID: UUID) -> String { "\(notebookID)/\(pageID)" }
     private func sortLibrary() { notebooks.sort { $0.updatedAt > $1.updatedAt } }
 
