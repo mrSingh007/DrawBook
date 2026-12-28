@@ -98,6 +98,7 @@ Handwriting as text and search for words on pages, both recognized on the device
 - Measured on an iPad (iPadOS 27.2.1) with pen strokes of real people from the public data set PluColl under CC BY 4.0: of 1,032 mostly cursive English and Dutch words, 521 were read exactly and 638 are found by the search, which also uses less likely readings. German sentences and writing with Apple Pencil in the app were not part of this measurement.
 - Reading some 300 pages in a row ended the app on the iPad, because Vision kept the memory of each image mapped. With pixel buffers, 800 pages in a row were read.
 - 152 regression cases passed on the same simulator, including the order of recognized lines, search in typed and handwritten text, the saved search text, its removal when the ink changes or the page is deleted, and results from a copied notebook.
+- On 28 December 2026 the same 152 cases passed on an iPad Air 11-inch (M4) with iPadOS 27.2.1. They do not cover writing with Apple Pencil in the app.
 
 ## Remaining hardware checks
 
